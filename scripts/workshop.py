@@ -77,10 +77,14 @@ def owned_n8n(env):
     require(len(ids) == 1 and re.fullmatch(r'[0-9a-f]{12,64}', ids[0]), 'Expected one owned n8n container')
     info, = json.loads(lab.execute(['docker', 'inspect', ids[0]], env, True, 30))
     labels = info['Config']['Labels'] or {}
+    expected = lab.PROJECT + '-n8n'
     require(labels.get('com.docker.compose.project') == lab.PROJECT and
             labels.get('com.docker.compose.service') == 'n8n' and info['State']['Running'] and
-            info['Config']['Image'] == 'docker.n8n.io/n8nio/n8n:3.7.6',
+            info['Config']['Image'] in (expected, expected + ':latest'),
             'Unexpected n8n container identity')
+    image_id = lab.execute(['docker', 'image', 'inspect', '--format', '{{.Id}}', expected], env, True, 30).strip()
+    require(re.fullmatch(r'sha256:[a-f0-9]{64}', image_id) is not None and
+            info['Image'] == image_id, 'Running n8n image differs from checkout build')
     return info['Id']
 
 
