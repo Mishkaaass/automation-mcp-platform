@@ -1,4 +1,6 @@
-# Release gates
+# Release gates — v1.0.0
+
+Published on 27 December 2026. [Release](https://github.com/Mishkaaass/automation-mcp-platform/releases/tag/v1.0.0) · [Exact final main verification](https://github.com/Mishkaaass/automation-mcp-platform/actions/runs/52107530829) · [Active ruleset](https://github.com/Mishkaaass/automation-mcp-platform/rules/30629609). This checklist records the completed release; repeat the relevant gates on each future release revision.
 
 This repository is an engineering lab, not a production service. Do not mark a stable release or claim all security gates passed from a local unit-test transcript.
 
@@ -20,9 +22,9 @@ This repository is an engineering lab, not a production service. Do not mark a s
 - [x] Verify clean hosted builds and installs with these locks. Other native platforms remain unverified and use direct requirements.
 - [x] Record full scanner counts and review remaining HIGH findings and lab-only controls for the accepted revision in [SECURITY.md](SECURITY.md#hosted-scan-results-and-residual-risk). No claim of non-exploitability. Critical and fixable-high gates must not be bypassed.
 - [x] Produce SBOMs and checksum-verified evidence for the tested PR revision (see [evidence ledger](../evidence/README.md)). No signed provenance claim.
-- [ ] Re-run all required jobs on the exact final head, review changed findings and retain the final main run's reports before tagging.
-- [ ] Apply branch protections/rulesets and require the verified workflow check names for the exact head. Confirm no unintended bypass.
+- [x] Re-run all three required jobs on the exact final main revision `7658f956bbd7b70665070f971e7d19608a865655`; compare the full reports with the reviewed PR and retain the final main reports. [Verification archive](https://github.com/Mishkaaass/automation-mcp-platform/releases/download/v1.0.0/flowops-v1.0.0-linux-amd64-verification.zip).
+- [x] Activate main ruleset 30629609 with no bypass, PR-only squash merging and all three required GitHub Actions checks. The private bootstrap merge was explicitly authorized because the account's private-repository plan did not support rulesets; public protection was enabled before tagging.
 - [x] Explicitly mark native macOS and Windows instructions unverified; keep full Docker Desktop integration out of the supported scope until the bridge design is accepted.
-- [ ] Tag the reviewed commit; publish the release notes, then update the GitHub profile with the real repository and media.
+- [x] Publish `v1.0.0` on the exact reviewed main commit with release notes and the checksum-verified evidence archive; [update the profile](https://github.com/Mishkaaass) using the original reviewed GIF.
 
 No external accounts, model-driven agents, production actions, or durable external workers are included in the current lab. These are roadmap features, not hidden release claims.

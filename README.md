@@ -15,8 +15,10 @@ An interactive, local engineering lab for safe workflow automation, browser-driv
 ![MCP](https://img.shields.io/badge/MCP-stdio-475569?style=flat-square)
 ![Playwright](https://img.shields.io/badge/Playwright-browser-2EAD33?style=flat-square)
 ![License](https://img.shields.io/badge/License-MIT-64748b?style=flat-square)
+[![Release v1.0.0](https://img.shields.io/badge/Release-v1.0.0-238636?style=flat-square)](https://github.com/Mishkaaass/automation-mcp-platform/releases/tag/v1.0.0)
+[![FlowOps verification](https://github.com/Mishkaaass/automation-mcp-platform/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Mishkaaass/automation-mcp-platform/actions/workflows/ci.yml)
 
-[Quick start](#quick-start) · [Demo](#see-the-workflow) · [Architecture](#architecture) · [Workshop](docs/WORKSHOP.md) · [Security](docs/SECURITY.md) · [Evidence](evidence/README.md)
+[Quick start](#quick-start) · [Try a scenario](#try-a-scenario) · [Gallery](#see-the-workflow) · [Architecture](#architecture) · [Documentation](#documentation) · [Release](https://github.com/Mishkaaass/automation-mcp-platform/releases/tag/v1.0.0)
 
 *Developed by Moshe Bogo*
 
@@ -46,6 +48,15 @@ FlowOps turns these problems into an executable workshop: a browser reads a fict
 | SD-104 | Closed | Excluded by the browser filter | — |
 
 The operator's acceptance transcript confirms that replaying the same three requests did not alter persisted state or audit history and did not grant approval. See the [evidence ledger](evidence/README.md) for exact scope and limits.
+
+<table>
+<tr>
+<td align="center" width="50%"><img src="evidence/browser/portal-open.png" alt="Original open-ticket inbox capture" width="100%"><br><sub>01 · Browser collects open tickets</sub></td>
+<td align="center" width="50%"><img src="evidence/browser/SD-103.png" alt="Original transient incident detail capture" width="100%"><br><sub>02 · Browser reads validated ticket details</sub></td>
+</tr>
+</table>
+
+These are original fixture captures from the local browser exercise, not dashboard screenshots. Open the running dashboard to interact with the persisted state.
 
 ## Architecture
 
@@ -85,19 +96,39 @@ The [source map](docs/ARCHITECTURE.md) explains the modules and trust boundaries
 
 ## Quick start
 
-Choose native mode for the smallest experience, browser preview to watch real navigation without a database, or the Linux full stack for the integrated workshop. Linux CPython 3.14 is the locked reference for the container and hosted CI. Native Python 3.13+ uses direct requirements and is not fully release-verified. Initial downloads need approved network access. No cloud account or paid service is required.
+### 1. Choose your operating system and experience
 
-| Environment | Native console | Browser preview | Full stack |
+| Environment | Native dashboard | Browser preview | Full stack |
 |---|---|---|---|
-| Linux | Reference | Accepted on Ubuntu 26.04 | Original local acceptance; hardened stack passed Ubuntu 24.04 hosted CI |
-| macOS | Instructions; local verification pending | Instructions; verification pending | Docker Desktop bridge design pending |
-| Windows | PowerShell instructions; verification pending | Not claimed (private-state handling needs review) | Docker Desktop bridge design pending |
+| Linux x86_64 | Reference | Accepted on Ubuntu 26.04 | Hardened stack accepted in Ubuntu 24.04 hosted CI |
+| macOS | Native instructions; unverified | Instructions; unverified | Docker Desktop integration not supported in this release |
+| Windows | Native PowerShell instructions; unverified | Not claimed | Docker Desktop integration not supported in this release |
 
-All commands are run from the project root. Never use the workshop on a production host or modify an existing Docker project, network, VPN or Wi-Fi configuration to run it.
+**Start with the native dashboard** to learn the policy and audit history without Docker. Choose browser preview to see live navigation without writing incidents. Choose the full Linux stack to reproduce the real n8n, PostgreSQL and MCP integration.
 
-### 1. Native console — no Docker
+Prerequisites: Git; CPython 3.14 for the verified Linux x86_64 lock sets (native compatibility instructions use Python 3.13+). Full stack additionally requires an authorized local Docker Engine with Compose v2 and private bridge networking. A graphical desktop is required for headed Chromium. Initial downloads need approved network access; no paid account or AI API key is required.
 
-**Linux / macOS**
+### 2. Clone the repository
+
+```bash
+git clone https://github.com/Mishkaaass/automation-mcp-platform.git
+cd automation-mcp-platform
+```
+
+On PowerShell, the same two Git commands work. Use a new checkout on an approved development host. The published source and evidence for the original release are available at [v1.0.0](https://github.com/Mishkaaass/automation-mcp-platform/releases/tag/v1.0.0). All remaining commands assume the project root. Do not change system Docker, VPN or Wi-Fi configuration to run the lab.
+
+### 3. Start the native dashboard — no Docker
+
+**Linux x86_64 — locked Python 3.14 reference**
+
+```bash
+python3.14 -m venv .venv
+.venv/bin/python -m pip install --only-binary=:all: --require-hashes -r locks/source/requirements.txt
+.venv/bin/python -m unittest discover -s tests -v
+.venv/bin/python scripts/lab.py native
+```
+
+**macOS — compatibility instructions, not locally accepted**
 
 ```bash
 python3 -m venv .venv
@@ -106,7 +137,7 @@ python3 -m venv .venv
 .venv/bin/python scripts/lab.py native
 ```
 
-**Windows PowerShell**
+**Windows PowerShell — compatibility instructions, not locally accepted**
 
 ```powershell
 py -3.13 -m venv .venv
@@ -115,41 +146,66 @@ py -3.13 -m venv .venv
 .venv\Scripts\python.exe scripts/lab.py native
 ```
 
-Open [the local dashboard](http://127.0.0.1:18086/). In another terminal, run `scripts/lab.py tokens` with the same venv interpreter (`.venv/bin/python` on Linux/macOS or `.venv\Scripts\python.exe` on Windows). Copy the operator token privately to the password field. Do not share it, paste it into chat, or capture it in screenshots. Use `scripts/lab.py verify` with the same interpreter to exercise HTTP roles, state and replay; it creates fictional data. Ctrl+C stops the native server. State persists under `.lab/`.
+Keep the server terminal open. Continue to [sign in and try a scenario](#try-a-scenario). Native mode stores state locally in SQLite under `.lab/`; no n8n or PostgreSQL service is required. Ctrl+C stops the server without deleting state.
 
-### 2. Browser preview — watch real navigation
+### 4. Browser preview — watch real navigation
 
-Linux/macOS (a supported Playwright host and graphical desktop are needed for `--headed`):
+Linux x86_64, CPython 3.14. Run from a fresh checkout or reuse its existing venv:
 
 ```bash
-.venv/bin/python -m pip install -r requirements-browser.txt
+python3.14 -m venv .venv
+.venv/bin/python -m pip install --only-binary=:all: --require-hashes -r locks/ci/requirements.txt
 .venv/bin/python -m playwright install chromium
 .venv/bin/python scripts/browser_workshop.py --headed
 ```
 
-Use `python3 -m venv .venv` first if the virtual environment does not exist. Omit `--headed` for headless navigation. This mode needs no Docker, n8n account or token. It writes only a private batch of screenshots and a validated plan; it submits no incidents. Ubuntu 26.04 acceptance used Playwright 1.66.1, not the older unsupported 1.57.0.
+On macOS (unverified), use Python 3.13+ and install `requirements-browser.txt` instead of the Linux lock set. If Chromium needs system libraries, follow the official Playwright host requirements with your administrator's approval; the launcher does not install system packages. Omit `--headed` on a headless host. Preview writes only private screenshots and a validated plan; it sends no incidents to n8n.
 
-### 3. Full stack — Linux reference
+### 5. Full stack — Linux reference
 
-Prerequisites: Linux x86_64, CPython 3.14 for the locked target, an authorized local Docker Engine with Compose v2, usable private bridge networks, and the browser dependencies from step 2. Stop native mode first, because both modes use the same dashboard port. The full stack builds three checkout-local images from pinned upstream bases and locked dependencies; allow the initial package/image downloads only on an approved network. The hardened images are workshop derivatives, not vendor-certified production images.
+Use the Linux prerequisites above. Stop native mode and any existing FlowOps relay first (the dashboard port is shared). From a fresh checkout, run:
 
 ```bash
+python3.14 -m venv .venv
+.venv/bin/python -m pip install --only-binary=:all: --require-hashes -r locks/ci/requirements.txt
+.venv/bin/python -m playwright install chromium
 .venv/bin/python scripts/workshop.py --build
 ```
 
-For an existing stack, omit `--build`. The launcher waits for the checkout-owned services, verifies the real PostgreSQL HTTP and MCP contracts, and provisions the two scoped n8n credentials and versioned workflow. Complete the normal local n8n owner setup once if prompted; never disable login or webhook authentication. Open the [dashboard](http://127.0.0.1:18086/) and [n8n editor](http://localhost:15678/).
+The launcher builds three checkout-local images from pinned upstream bases and locked dependencies. It verifies owned services, the real PostgreSQL HTTP contract and MCP tools. On first run, follow the terminal prompt to create the normal local n8n owner in [the editor](http://localhost:15678/), then return to the terminal. The launcher imports the two scoped credentials and versioned workflow; do not disable authentication. No external account is needed. Wait for `READY`, then open the [operator dashboard](http://127.0.0.1:18086/) and [n8n editor](http://localhost:15678/). The derived images are local teaching images, not vendor-certified production images.
 
-To watch the full browser-to-workflow pipeline, close the preceding relay terminal with Ctrl+C, then run:
+For an existing stack, omit `--build`. To watch the browser-to-workflow pipeline, close the launcher relay with Ctrl+C, then run:
 
 ```bash
 .venv/bin/python scripts/browser_workshop.py --run --headed --serve
 ```
 
-This resumes only the existing checkout-owned services, verifies the authenticated webhook, submits the three records, reads them through MCP and requires exact replay equality. `--serve` keeps the local interfaces accessible. On an interrupted batch, follow the [resume instructions](docs/WORKSHOP.md#browser-to-n8n-to-mcp--phase-02); do not replay a completed batch after an operator changes its state.
+Watch the browser visit the three open tickets. Then inspect the new browser-batch incidents in the dashboard: SD-101 completed, SD-102 and SD-103 awaiting approval. The replay check must preserve each record's three audit events. The launcher creates other synthetic verification incidents too; the three-ticket result refers to the browser batch, not every record in the database. `--serve` keeps local interfaces accessible. On interruption, use the [resume instructions](docs/WORKSHOP.md#browser-to-n8n-to-mcp--phase-02); do not replay a completed batch after an operator changes its state.
 
-For access on Linux, the launcher verifies ownership and internal bridges, uses an existing loopback binding or creates a bounded local TCP relay. Stop it before rebuilding containers. It is not a general proxy or production gateway. If Docker address pools are exhausted, use only two approved unused private subnets with `scripts/lab.py network --edge-subnet ... --storage-subnet ...`; see the [security guide](docs/SECURITY.md). Never prune networks or alter the host daemon to make the lab run.
+For Linux access, the launcher verifies ownership and internal bridges, uses an existing loopback binding or creates a bounded local TCP relay. Stop it before rebuilding containers. It is not a general proxy or production gateway. If Docker address pools are exhausted, use only two approved unused private subnets with `scripts/lab.py network --edge-subnet ... --storage-subnet ...`; see the [security guide](docs/SECURITY.md). Never prune networks or alter the host daemon to make the lab run.
 
-**Lifecycle:** `scripts/lab.py status` inspects, `scripts/lab.py start` starts existing containers, and `scripts/lab.py stop` stops only this checkout's project while preserving volumes. Use the project venv interpreter. Ctrl+C closes the relay, not the containers. Generated credentials, raw plans, database state and execution history are private and excluded from Git.
+### Try a scenario
+
+**1. [Open FlowOps](http://127.0.0.1:18086/) and sign in.** In a second terminal at the project root, print the local tokens using the same interpreter:
+
+```bash
+.venv/bin/python scripts/lab.py tokens
+```
+
+On Windows use `.venv\Scripts\python.exe scripts/lab.py tokens`. Copy only the operator token privately to the dashboard's **Operator token** field and press **Connect**. Never share tokens, raw plans or screenshots containing credentials.
+
+**2. Reproduce a failure and verified recovery.** Create a new transient incident in the dashboard and follow these controls:
+
+| Action | Expected state | Audit events |
+|---|---|---:|
+| Select **03 · Transient**, then **Send incident** | `awaiting_approval` | 3 |
+| **Replay same event** | Same incident, no duplicates | 3 |
+| **Approve simulation** | `retryable` (first simulated attempt fails) | 6 |
+| **Retry failed attempt** | `completed` | 9 |
+
+Repeat with a healthy incident and a degraded incident. For the degraded incident choose **Reject** and inspect why no recovery is attempted. In the full stack, inspect the corresponding authenticated workflow in n8n and compare MCP readback with persisted state. The API enforces permissions independently of the dashboard; the browser and MCP cannot approve actions.
+
+**3. Stop or resume safely.** Ctrl+C closes the native server or local relay. For the full stack only, `scripts/lab.py status`, `scripts/lab.py start`, and `scripts/lab.py stop` inspect or manage this checkout's containers while preserving volumes. Run with the same project venv interpreter. Reopen the workshop to inspect retained records. Generated credentials and database state remain private.
 
 ## Hands-on workshop
 
@@ -178,7 +234,7 @@ This is a disposable single-operator lab, not an Internet-facing, TLS/OAuth-prot
 
 ## Verification and release status
 
-**Hosted acceptance:** [FlowOps verification #5](https://github.com/Mishkaaass/automation-mcp-platform/actions/runs/52102753683) — 27 Dec 2026, PR head `d909c0968824`. The results below refer to that tested revision; subsequent documentation-only changes still require their own successful checks before release.
+**Published release:** [v1.0.0](https://github.com/Mishkaaass/automation-mcp-platform/releases/tag/v1.0.0) — 27 Dec 2026, [final main acceptance](https://github.com/Mishkaaass/automation-mcp-platform/actions/runs/52107530829) on `7658f956bbd7b70665070f971e7d19608a865655`. The published tag points to that verified commit. [Download verification evidence](https://github.com/Mishkaaass/automation-mcp-platform/releases/download/v1.0.0/flowops-v1.0.0-linux-amd64-verification.zip) · [Active main ruleset](https://github.com/Mishkaaass/automation-mcp-platform/rules/30629609). The results are revision-specific; later changes must pass their own required checks.
 
 | Check | Observed result |
 |---|---|
@@ -216,6 +272,20 @@ evidence/    reviewed fictional browser captures and verification ledger
 | Ollama, LangGraph, model-driven agents and injection resistance | Planned |
 | Temporal, Redis, durable workers and external retry reconciliation | Planned |
 | OpenBao, OAuth, OpenTelemetry, Toxiproxy and failure drills | Planned |
-| Hash locks, SBOM and hosted Linux verification | Passed at the tested revision; protected release and other platforms remain separate gates |
+| Hash locks, SBOM, protected release and hosted Linux verification | Published v1.0.0; other platforms remain unverified |
+
+## Documentation
+
+| Guide | Purpose |
+|---|---|
+| [Operator workshop](docs/WORKSHOP.md) | Guided experiments, authenticated n8n, MCP and replay |
+| [Architecture](docs/ARCHITECTURE.md) | Component responsibilities and source map |
+| [Hebrew learning guide](docs/LEARN-HE.md) | Plain-language explanations in Hebrew |
+| [Security](docs/SECURITY.md) | Trust boundaries and remaining findings |
+| [Dependency policy](docs/DEPENDENCIES.md) | Image pins and integrity-locked dependencies |
+| [Evidence ledger](evidence/README.md) | Original media and revision-specific acceptance |
+| [Release checklist](docs/RELEASE-CHECKLIST.md) | Published release gates and future-release requirements |
+
+## License
 
 MIT covers this project's own source. Third-party software, including n8n, retains its own license. No hosted n8n service or third-party binaries are redistributed.
