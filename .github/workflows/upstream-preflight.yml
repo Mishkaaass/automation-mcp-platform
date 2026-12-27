@@ -1,0 +1,66 @@
+name: FlowOps upstream image preflight
+on:
+  push:
+    branches: ['diagnostics/upstream-images-3f5a7c8']
+permissions:
+  contents: read
+jobs:
+  scan:
+    name: Candidate / ${{ matrix.label }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {label: pg-18-alpine324, image: 'postgres:18.7-alpine3.24'}
+          - {label: pg-18-alpine325, image: 'postgres:18.7-alpine3.25'}
+          - {label: pg-18-trixie, image: 'postgres:18.7-trixie'}
+          - {label: n8n-stable, image: 'docker.n8n.io/n8nio/n8n:3.7.6'}
+          - {label: n8n-preview-not-for-release, image: 'docker.n8n.io/n8nio/n8n:3.8.0'}
+          - {label: core-setuptools, image: 'flowops-preflight-core:local'}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - run: bash scripts/setup-trivy.sh
+      - name: Resolve candidate without starting a service
+        env:
+          IMAGE: ${{ matrix.image }}
+        run: |
+          set -Eeuo pipefail
+          out="$RUNNER_TEMP/flowops-image-preflight"
+          mkdir -p "$out"
+          if [[ "$IMAGE" == 'flowops-preflight-core:local' ]]; then
+            test "$(grep -c '^setuptools==' locks/runtime/requirements.txt || true)" = 0
+            printf '%s\n' 'setuptools==84.2.1 --hash=sha256:ca140b45d5325a9478f880e351484f62fef15f336462e449ca0c03c873d589c2' >> locks/runtime/requirements.txt
+            docker build --platform linux/amd64 -t "$IMAGE" .
+            docker run --rm --network none --entrypoint python "$IMAGE" -m pip check
+            docker run --rm --network none --entrypoint python "$IMAGE" -c 'import fastapi, starlette, psycopg, mcp, uvicorn; from flowops.api import factory; from importlib.metadata import version; assert version("setuptools") == "84.2.1"'
+          else
+            docker pull --platform linux/amd64 "$IMAGE"
+          fi
+          docker image inspect --format '{{.Id}}' "$IMAGE" > "$out/image-id.txt"
+          docker image inspect --format '{{json .RepoDigests}}' "$IMAGE" > "$out/registry-digests.json"
+          printf '%s\n' "$IMAGE" > "$out/candidate.txt"
+          cat "$out/image-id.txt" "$out/registry-digests.json"
+      - name: Complete report and unchanged release thresholds
+        run: |
+          set -Eeuo pipefail
+          out="$RUNNER_TEMP/flowops-image-preflight"
+          image=$(cat "$out/image-id.txt")
+          [[ "$image" =~ ^sha256:[a-f0-9]{64}$ ]]
+          trivy image --image-src docker --scanners vuln --format json --output "$out/vulnerabilities.json" "$image"
+          trivy image --image-src docker --format cyclonedx --output "$out/sbom.cdx.json" "$image"
+          critical=0; high=0
+          trivy image --image-src docker --scanners vuln --severity CRITICAL --exit-code 1 "$image" || critical=$?
+          trivy image --image-src docker --scanners vuln --severity HIGH --ignore-unfixed --exit-code 1 "$image" || high=$?
+          printf 'CRITICAL exit=%s\nFixable HIGH exit=%s\n' "$critical" "$high" | tee "$out/gate-results.txt"
+          test "$critical" = 0 && test "$high" = 0
+      - name: Upload diagnostic evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: preflight-${{ matrix.label }}
+          path: ${{ runner.temp }}/flowops-image-preflight/
+          if-no-files-found: warn
+          retention-days: 7
