@@ -22,6 +22,30 @@ class WorkshopTests(unittest.TestCase):
         self.workflow_rows = [{'id': IDS['workflow'], 'name': w.NAME, 'paths': [w.PATH],
                                'definition': copy.deepcopy(self.workflow)}]
 
+    def test_owned_n8n_requires_exact_running_build(self):
+        expected = w.lab.PROJECT + '-n8n'
+        cid = 'a' * 64
+        image = 'sha256:' + 'b' * 64
+        record = {'Id': cid, 'Image': image, 'State': {'Running': True},
+                  'Config': {'Image': expected, 'Labels': {
+                      'com.docker.compose.project': w.lab.PROJECT,
+                      'com.docker.compose.service': 'n8n'}}}
+        def run(value, installed=image):
+            with patch.object(w.lab, 'compose_args', return_value=['docker', 'compose']), \
+                    patch.object(w.lab, 'execute', side_effect=[cid, json.dumps([value]), installed]):
+                return w.owned_n8n({})
+        self.assertEqual(run(record), cid)
+        bad = copy.deepcopy(record)
+        bad['Image'] = 'sha256:' + 'c' * 64
+        with self.assertRaises(RuntimeError):
+            run(bad)
+        bad = copy.deepcopy(record)
+        bad['Config']['Labels']['com.docker.compose.project'] = 'other'
+        with self.assertRaises(RuntimeError):
+            run(bad)
+        with self.assertRaises(RuntimeError):
+            run(record, 'invalid')
+
     def test_bundle_scoped_and_no_inline_tokens(self):
         self.assertFalse(self.workflow['active'])
         self.assertEqual(self.workflow['nodes'][0]['parameters']['authentication'], 'headerAuth')

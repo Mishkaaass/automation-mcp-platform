@@ -1,6 +1,6 @@
 services:
   db:
-    image: postgres:18.7-alpine3.24@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
+    build: ./deploy/postgres
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: ${FLOWOPS_DB_ADMIN_PASSWORD:?run lab.py}
@@ -42,7 +42,7 @@ services:
       timeout: 3s
       retries: 30
   n8n:
-    image: docker.n8n.io/n8nio/n8n:3.7.6@sha256:159f0a34add1ebc16dfc788997f2c2d7efafc505527ce735564245520df7d7b4
+    build: ./deploy/n8n
     environment:
       N8N_HOST: localhost
       N8N_PORT: 5678

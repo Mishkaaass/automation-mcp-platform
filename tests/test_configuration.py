@@ -10,6 +10,56 @@ import lab
 
 
 class ConfigurationTests(unittest.TestCase):
+    def _existing_rows(self, running=True, health='healthy'):
+        return [
+            {'Id': cid, 'Config': {'Labels': {
+                'com.docker.compose.project': lab.PROJECT,
+                'com.docker.compose.service': service}},
+             'State': {'Running': running, 'Health': {'Status': health}}}
+            for service, cid in zip(('db', 'core', 'n8n'), ('a'*64, 'b'*64, 'c'*64))
+        ]
+
+    def test_start_existing_healthy_does_not_mutate(self):
+        rows = self._existing_rows()
+        del rows[2]['State']['Health']  # n8n HTTP readiness is separate.
+        with patch.object(lab, 'compose_args', return_value=['docker', 'compose']), \
+                patch.object(lab, 'execute', side_effect=['a'*64, 'b'*64, 'c'*64, json.dumps(rows)]) as run:
+            lab.start_existing({})
+        self.assertEqual(run.call_count, 4)
+        self.assertFalse(any('start' in call.args[0] for call in run.call_args_list))
+
+    def test_start_existing_uses_portable_start_and_waits(self):
+        rows = self._existing_rows()
+        rows[0]['State']['Running'] = False
+        pending = self._existing_rows(health='starting')
+        ready = self._existing_rows()
+        with patch.object(lab, 'compose_args', return_value=['docker', 'compose']), \
+                patch.object(lab, 'execute', side_effect=[
+                    'a'*64, 'b'*64, 'c'*64, json.dumps(rows), None,
+                    json.dumps(pending), json.dumps(ready)]) as run, \
+                patch.object(lab.time, 'sleep'):
+            lab.start_existing({})
+        starts = [call.args[0] for call in run.call_args_list if 'start' in call.args[0]]
+        self.assertEqual(starts, [['docker', 'compose', 'start', 'db']])
+
+    def test_start_existing_rejects_foreign_container_before_mutation(self):
+        rows = self._existing_rows(False)
+        rows[1]['Config']['Labels']['com.docker.compose.project'] = 'foreign'
+        with patch.object(lab, 'compose_args', return_value=['docker', 'compose']), \
+                patch.object(lab, 'execute', side_effect=['a'*64, 'b'*64, 'c'*64, json.dumps(rows)]) as run:
+            with self.assertRaisesRegex(RuntimeError, 'ownership'):
+                lab.start_existing({})
+        self.assertEqual(run.call_count, 4)
+
+    def test_start_existing_times_out_without_healthy_database(self):
+        rows = self._existing_rows(health='unhealthy')
+        with patch.object(lab, 'compose_args', return_value=['docker', 'compose']), \
+                patch.object(lab, 'execute', side_effect=[
+                    'a'*64, 'b'*64, 'c'*64, json.dumps(rows), json.dumps(rows)]) as run:
+            with self.assertRaisesRegex(RuntimeError, 'readiness timed out'):
+                lab.start_existing({}, timeout=0)
+        self.assertFalse(any('start' in call.args[0] for call in run.call_args_list))
+
     def test_network_ranges(self):
         value=lab.network_config('192.168.112.32/28','192.168.112.48/28')
         self.assertEqual(value['networks']['edge']['ipam']['config'][0]['subnet'],'192.168.112.32/28')

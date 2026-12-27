@@ -9,6 +9,11 @@ START-HERE.txt
 compose.yaml
 deploy/01-app.sh
 deploy/ci-owner.compose.yaml
+deploy/n8n/Dockerfile
+deploy/n8n/domutils-package-lock.json
+deploy/n8n/parse5-package-lock.json
+deploy/n8n/patch-n8n.cjs
+deploy/postgres/Dockerfile
 docs/ARCHITECTURE.md
 docs/DEPENDENCIES.md
 docs/LEARN-HE.md
