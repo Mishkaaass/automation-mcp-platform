@@ -1,4 +1,8 @@
-FlowOps / locally accepted engineering workshop
-Start with README.md. Native mode needs no Docker; browser preview writes only private fictional evidence.
-The original full Linux stack passed on 27 December 2026. The hardened stack, source tests, locked builds, scanner gates and real browser-to-n8n-to-MCP integration subsequently passed in GitHub Actions run 52102753683. See README.md, docs/SECURITY.md and evidence/README.md for the tested revision, residual risk and final release conditions.
+FlowOps / published engineering workshop v1.0.0
+
+Start with README.md: choose your operating system, clone the repository, then run the native dashboard (no Docker), browser preview or full Linux stack.
+The guided scenario demonstrates approval, failure, retry and replay with actual persisted audit records. The full stack adds the real authenticated n8n, PostgreSQL and MCP pipeline.
+Published main acceptance: 32 tests and all three hosted jobs passed in run 52107530829.
+Release: https://github.com/Mishkaaass/automation-mcp-platform/releases/tag/v1.0.0
+Read docs/WORKSHOP.md, docs/SECURITY.md and evidence/README.md for the tested scope and limitations.
 Do not share generated credentials, change host networks or use a production host.

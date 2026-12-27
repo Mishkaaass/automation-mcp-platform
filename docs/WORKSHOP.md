@@ -1,4 +1,6 @@
-# Operator workshop — phase 01
+# Operator workshop
+
+Start with the [README quick start](../README.md#quick-start) and [guided dashboard scenario](../README.md#try-a-scenario). The native dashboard is the simplest exercise; the full Linux stack adds actual n8n, PostgreSQL and MCP. The published [v1.0.0 main verification](https://github.com/Mishkaaass/automation-mcp-platform/actions/runs/52107530829) passed all three hosted jobs. The examples use fictional incidents and simulated recovery only.
 
 ## Native state machine
 
@@ -33,4 +35,4 @@ Install Playwright in the project venv (`python -m pip install playwright==1.66.
 4. The pipeline expects one healthy incident to be completed and two incidents to await operator approval. It calls the existing MCP server's read-only tool over stdio inside the core container. It submits the same records again, reads them through MCP again and requires exact equality, including audit events. Only after this succeeds is `result.json` written. The batch's screenshots and `plan.json` are retained in `.lab/browser-batch-BATCH_ID/`. Open the dashboard to inspect the three incidents; decisions remain manual.
 5. If interrupted after the batch ID was printed, use `.venv/bin/python scripts/browser_workshop.py --run --resume BATCH_ID --serve` to reuse that private plan and its IDs. It refuses a changed plan, a completed result, or a mismatch in state (for example, if an operator already approved an incident). This is idempotent replay, not a general durable workflow engine or all-or-nothing batch transaction.
 
-The browser is a separate temporary profile, uses a fixed loopback-only fixture, blocks other page requests and never receives credentials. The pipeline has no external site, real customer data, shell tool, browser MCP server or automatic approval. The original integrated path passed on the operator’s Linux host on 27 December 2026. Offline tests model the contract; the revised target-host rebuild and integrated browser acceptance passed; the hosted run still needs verification. See the [verification ledger](../evidence/README.md).
+The browser is a separate temporary profile, uses a fixed loopback-only fixture, blocks other page requests and never receives credentials. The pipeline has no external site, real customer data, shell tool, browser MCP server or automatic approval. The original integrated path passed on the operator’s Linux host on 27 December 2026. Offline tests model the contract; the revised target-host rebuild and integrated browser acceptance passed; the subsequent hardened hosted workflow passed on the published main revision in [run 52107530829](https://github.com/Mishkaaass/automation-mcp-platform/actions/runs/52107530829). See the [verification ledger](../evidence/README.md).

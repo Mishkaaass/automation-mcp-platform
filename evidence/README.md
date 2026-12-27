@@ -69,9 +69,21 @@ Source: operator terminal transcript after applying the 50-file reviewed upgrade
 
 The artifact expires on 10 January 2027 unless retained separately. This is checksum-backed CI evidence, not a signed provenance attestation. There were no CRITICAL or HIGH findings with a reported fix; see the complete [residual-risk review](../docs/SECURITY.md#hosted-scan-results-and-residual-risk). The release must still be tied to its own final tested revision.
 
-## Remaining release conditions
+## Published v1.0.0 — 27 December 2026
 
-- Reverify the exact final revision, active required checks and branch protection before merge/tag.
-- Retain the final release's scanner artifacts and verify their checksum. Do not publish credentials, local state or third-party image binaries.
-- Native macOS/Windows and Docker Desktop full-stack acceptance remain unverified and outside the accepted hosted Linux scope.
-- No production security certification, signed provenance or AI-model execution is claimed.
+- [Final main run 52107530829](https://github.com/Mishkaaass/automation-mcp-platform/actions/runs/52107530829) passed all three jobs on commit `7658f956bbd7b70665070f971e7d19608a865655`, after the squash merge of PR #1. All 32 tests and actual browser/runtime checks passed.
+- The final runtime evidence was downloaded and checksum-verified; full vulnerability findings were compared with the accepted PR reports. No new or changed findings were detected.
+- [Release verification archive](https://github.com/Mishkaaass/automation-mcp-platform/releases/download/v1.0.0/flowops-v1.0.0-linux-amd64-verification.zip) contains three runtime SBOMs, three full vulnerability reports and the exact image identity record. GitHub release asset SHA-256:
+
+```text
+caf1a19e65dac0cf7132b99df0466f8166a23fafee9612ef534604279e1f3e6a
+```
+
+- [Public v1.0.0](https://github.com/Mishkaaass/automation-mcp-platform/releases/tag/v1.0.0) points to the verified commit. [Main ruleset 30629609](https://github.com/Mishkaaass/automation-mcp-platform/rules/30629609) was verified active, with no bypass and the three mandatory checks.
+- The original media above is unchanged. The full-stack accepted reference is Linux x86_64; native macOS/Windows compatibility instructions and full Docker Desktop integration are not verified.
+
+## Future release conditions
+
+- Reverify the exact final revision, active required checks and branch protection before future merges and tags.
+- Retain the next release's scan evidence and compare changed findings. The current release archive is historical evidence, not continuous security monitoring or a signed provenance attestation.
+- No production security certification, full cross-platform acceptance or model-driven agent execution is claimed.
