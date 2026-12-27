@@ -10,6 +10,7 @@ import re
 import secrets
 import subprocess
 import sys
+import time
 import uuid
 from urllib.request import Request, build_opener, ProxyHandler, HTTPRedirectHandler
 from urllib.error import HTTPError
@@ -174,6 +175,62 @@ def verify(tokens):
     print('Note: this verifies the HTTP role contract, not n8n or MCP transport execution.')
 
 
+def start_existing(env, timeout=150):
+    """Start only checkout-owned existing containers; no build or recreate.
+
+    Compose versions differ on start --wait support. Use the common start
+    command and inspect the same owned container IDs until ready instead.
+    n8n without a Docker healthcheck still needs its mandatory HTTP readiness
+    probe in local_access before the workshop opens a relay.
+    """
+    args = compose_args()
+    services = ('db', 'core', 'n8n')
+    ids = {}
+    for service in services:
+        found = execute(args + ['ps', '-a', '-q', service], env, True, 30).splitlines()
+        require(len(found) == 1 and re.fullmatch(r'[a-f0-9]{12,64}', found[0]) is not None,
+                'Expected one existing container: ' + service + '. Use lab.py up for a new checkout.')
+        ids[service] = found[0]
+    require(len(set(ids.values())) == len(services), 'Duplicate service container identity')
+
+    def inspect_owned():
+        rows = json.loads(execute(['docker', 'inspect', *ids.values()], env, True, 30))
+        require(len(rows) == len(services), 'Unexpected container count')
+        states = {}
+        for service, cid, info in zip(services, ids.values(), rows):
+            labels = info['Config']['Labels'] or {}
+            require(isinstance(info['Id'], str) and info['Id'].startswith(cid) and
+                    labels.get('com.docker.compose.project') == PROJECT and
+                    labels.get('com.docker.compose.service') == service,
+                    'Unexpected container ownership: ' + service)
+            state = info['State']
+            require(not any(state.get(k) for k in ('Dead', 'Paused')),
+                    'Unsafe container state: ' + service)
+            states[service] = state
+        return states
+
+    def ready(service, state):
+        health = state.get('Health')
+        return (state.get('Running') is True and not state.get('Restarting') and
+                ((service == 'n8n' and health is None) or
+                 (isinstance(health, dict) and health.get('Status') == 'healthy')))
+
+    states = inspect_owned()
+    stopped = [service for service in services if not states[service].get('Running')]
+    if stopped:
+        # No --wait flag, no up, no build, no pull, no recreation.
+        execute(args + ['start', *stopped], env, timeout=timeout)
+    deadline = time.monotonic() + timeout
+    while True:
+        states = inspect_owned() if stopped or not all(ready(k,v) for k,v in states.items()) else states
+        pending = [k for k,v in states.items() if not ready(k,v)]
+        if not pending:
+            print('PASS: existing checkout-owned services running and healthy (Docker state)', flush=True)
+            return
+        if time.monotonic() >= deadline:
+            raise RuntimeError('Existing service readiness timed out: ' + ', '.join(pending))
+        time.sleep(1)
+
 def n8n_verify(tokens):
     key='n8n-'+uuid.uuid4().hex;body={'id':key,'scenario':'degraded'}
     # Check the published, authenticated webhook and independently read the persisted row.
@@ -207,7 +264,7 @@ def main():
     if a.command=='network':configure_networks(env,a.edge_subnet,a.storage_subnet);return
     if a.command=='mcp':execute(args+['exec','-T','core','python','-m','flowops.mcp_probe'],env,timeout=60);return
     if a.command=='up':execute(args+['up','-d','--build','--wait','--wait-timeout','150'],env)
-    elif a.command=='start':execute(args+['start','--wait','--wait-timeout','150'],env)
+    elif a.command=='start':start_existing(env)
     elif a.command=='stop':execute(args+['stop'],env)
     elif a.command=='status':execute(args+['ps','-a'],env)
     if a.command in ('up','start'):
