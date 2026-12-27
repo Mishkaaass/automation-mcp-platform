@@ -13,7 +13,7 @@ FlowOps has two independent ingestion paths (the authenticated n8n webhook and s
 | `flowops/mcp_server.py`, `mcp_probe.py`, `scripts/mcp_readback.py` | Official SDK stdio tools, protocol probe and read-only batch verification. No shell, approval or remote listener. |
 | `compose.yaml`, `deploy/01-app.sh` | Two internal networks, loopback host ports, dedicated PostgreSQL application role, persistent volumes and resource limits. |
 | `scripts/lab.py`, `scripts/local_access.py` | Checkout-derived project identity, generated credentials and bounded Linux local access. |
-| `.github/workflows/ci.yml`, `scripts/ci_runtime.py`, `deploy/ci-owner.compose.yaml` | Hosted candidate checks; scan exact image IDs, verify running IDs, provision a disposable owner only on the designated GitHub-hosted repo and run the real browser workflow. Hosted runtime is pending. |
+| `.github/workflows/ci.yml`, `scripts/ci_runtime.py`, `deploy/ci-owner.compose.yaml` | Hosted candidate checks; scan exact image IDs, verify running IDs, provision a disposable owner only on the designated GitHub-hosted repo and run the real browser workflow. Hosted runtime and real browser integration passed in run 52102753683; see the evidence ledger. |
 
 ## State and ownership
 
