@@ -89,7 +89,7 @@ Choose native mode for the smallest experience, browser preview to watch real na
 
 | Environment | Native console | Browser preview | Full stack |
 |---|---|---|---|
-| Linux | Reference | Accepted on Ubuntu 26.04 | Accepted on Ubuntu 26.04 |
+| Linux | Reference | Accepted on Ubuntu 26.04 | Original local acceptance; hardened stack passed Ubuntu 24.04 hosted CI |
 | macOS | Instructions; local verification pending | Instructions; verification pending | Docker Desktop bridge design pending |
 | Windows | PowerShell instructions; verification pending | Not claimed (private-state handling needs review) | Docker Desktop bridge design pending |
 
@@ -131,7 +131,7 @@ Use `python3 -m venv .venv` first if the virtual environment does not exist. Omi
 
 ### 3. Full stack — Linux reference
 
-Prerequisites: an authorized local Docker Engine with Compose v2, usable private bridge networks, and the browser dependencies from step 2. Stop native mode first, because both modes use the same dashboard port.
+Prerequisites: Linux x86_64, CPython 3.14 for the locked target, an authorized local Docker Engine with Compose v2, usable private bridge networks, and the browser dependencies from step 2. Stop native mode first, because both modes use the same dashboard port. The full stack builds three checkout-local images from pinned upstream bases and locked dependencies; allow the initial package/image downloads only on an approved network. The hardened images are workshop derivatives, not vendor-certified production images.
 
 ```bash
 .venv/bin/python scripts/workshop.py --build
@@ -172,24 +172,27 @@ See the [step-by-step workshop](docs/WORKSHOP.md) and [Hebrew learning guide](do
 - Loopback-only UI access, internal Docker networks, a dedicated non-superuser PostgreSQL role, no Docker socket mount and no host shell tool.
 - Bounded request bodies, strict schemas, trusted hosts, a restrictive CSP, fixed destinations and non-executable portal text.
 - Database-level idempotency and transactional audit/decision state; no automatic browser or MCP approval.
-- CI is designed to fail on critical and fixable high image findings, secret scans, source contracts or failed real integration. No scan exception is authorized.
+- Hosted CI passed source tests, secret and dependency scans, all three image gates (zero CRITICAL and zero HIGH findings with a reported fix), and real integration. The [residual-risk review](docs/SECURITY.md#hosted-scan-results-and-residual-risk) records findings that remain; no new scan exception was added.
 
 This is a disposable single-operator lab, not an Internet-facing, TLS/OAuth-protected, multi-tenant sandbox. See [security limitations](docs/SECURITY.md) and the [release checklist](docs/RELEASE-CHECKLIST.md).
 
 ## Verification and release status
 
-| Check | Status |
-|---|---|
-| 25 source/contract tests on operator's Linux host | Passed, 27 Dec 2026 |
-| 27 source/contract tests after review hardening | Passed on the operator Linux host, 27 Dec 2026 |
-| Chromium navigation, actual n8n webhook, PostgreSQL, MCP readback and exact replay | Passed before and after review hardening on the operator Linux host |
-| Operator dashboard login, approval, retry and mobile layout | Passed in actual Chromium after core rebuild |
-| Revised full-stack hosted workflow, scans and dashboard browser test | Configured; not yet run on GitHub |
-| Image digest pins and Linux CPython 3.14 hash locks | Prepared for candidate; hosted clean-build and scan gates pending |
-| Runtime SBOM and vulnerability artifacts | Configured in hosted CI; not yet generated or reviewed |
-| Native macOS/Windows and full Docker Desktop acceptance | Pending |
+**Hosted acceptance:** [FlowOps verification #5](https://github.com/Mishkaaass/automation-mcp-platform/actions/runs/52102753683) — 27 Dec 2026, PR head `d909c0968824`. The results below refer to that tested revision; subsequent documentation-only changes still require their own successful checks before release.
 
-The Linux exercise is accepted locally, not a certified production deployment or a published stable release. See [evidence](evidence/README.md) for the distinction between observed and planned checks.
+| Check | Observed result |
+|---|---|
+| Source and state-machine contracts | 32/32 tests passed on GitHub-hosted Linux |
+| Secret, source dependency and Dockerfile scans | Passed |
+| Three hardened runtime images | Built, scanned and started; exact running image IDs verified |
+| Runtime image gates | 0 CRITICAL; 0 HIGH with a reported fix |
+| Real PostgreSQL intake, approval, retry and replay | Passed |
+| Browser → authenticated n8n → PostgreSQL → real MCP | Passed; three fictional open tickets, exact replay, no automatic approvals |
+| Operator dashboard in Chromium | Login, approval, retry, mobile layout and no page errors passed |
+| Runtime SBOMs and complete vulnerability reports | Generated and reviewed; residual findings documented |
+| Native macOS/Windows and full Docker Desktop | Instructions only where applicable; not accepted platforms |
+
+The earlier Linux operator runs are preserved separately in the [evidence ledger](evidence/README.md). Passing the release gates is not a vulnerability-free or production-security certification. Use synthetic data on a disposable trusted local host only. See [security boundaries and residual risk](docs/SECURITY.md) and the [release checklist](docs/RELEASE-CHECKLIST.md).
 
 ## Repository map
 
@@ -197,7 +200,7 @@ The Linux exercise is accepted locally, not a certified production deployment or
 flowops/      API, transactional store, MCP server and operator UI
 scripts/      checkout launcher, workflow provisioning and browser exercises
 workflows/    versioned, credential-free n8n workflow
-deploy/      database initialization and hosted-only CI owner overlay
+deploy/      pinned database/n8n image recipes, initialization and CI owner overlay
 tests/       state, policy, network and adapter contracts
 docs/        architecture, security, workshop and release gates
 evidence/    reviewed fictional browser captures and verification ledger
@@ -213,6 +216,6 @@ evidence/    reviewed fictional browser captures and verification ledger
 | Ollama, LangGraph, model-driven agents and injection resistance | Planned |
 | Temporal, Redis, durable workers and external retry reconciliation | Planned |
 | OpenBao, OAuth, OpenTelemetry, Toxiproxy and failure drills | Planned |
-| Locks, SBOM, protected release and platform verification | Open release gates |
+| Hash locks, SBOM and hosted Linux verification | Passed at the tested revision; protected release and other platforms remain separate gates |
 
 MIT covers this project's own source. Third-party software, including n8n, retains its own license. No hosted n8n service or third-party binaries are redistributed.
