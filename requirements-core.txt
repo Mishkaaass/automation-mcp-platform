@@ -1,4 +1,6 @@
 # Direct candidate pins; transitive resolution and security scan required before release.
-fastapi==0.128.2
+fastapi==0.168.5
+# Explicit security floor pinned for the reviewed candidate.
+starlette==1.11.2
 uvicorn==0.48.0
 pydantic==2.13.5
