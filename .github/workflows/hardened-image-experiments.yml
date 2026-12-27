@@ -1,0 +1,166 @@
+name: FlowOps hardened image experiments
+on:
+  push:
+    branches: ['diagnostics/hardened-images-3f5a7c8']
+permissions:
+  contents: read
+jobs:
+  candidate:
+    name: Hardened candidate / ${{ matrix.candidate }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        candidate: [core-runtime-only, postgres-su-exec, n8n-patched, n8n-maintenance-official]
+    env:
+      CANDIDATE: ${{ matrix.candidate }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - run: bash scripts/setup-trivy.sh
+      - name: Build real candidate changes
+        run: |
+          set -Eeuo pipefail
+          out="$RUNNER_TEMP/flowops-hardened-evidence"
+          mkdir -p "$out"
+          work=$(mktemp -d "$RUNNER_TEMP/flowops-build.XXXXXX")
+          image="flowops-hardened:$CANDIDATE"
+          case "$CANDIDATE" in
+            core-runtime-only)
+              python3 - "$work/Dockerfile" <<'PY'
+          import sys
+          from pathlib import Path
+          text=Path("Dockerfile").read_text()
+          anchor="COPY flowops/ flowops/"
+          assert text.count(anchor)==1
+          # Pip and ensurepip are installation tooling, not application runtime.
+          # Remove complete tools rather than hiding their SBOM metadata.
+          line='RUN python -m pip check && python -m pip uninstall -y pip && python -c "import ensurepip,pathlib,shutil; p=pathlib.Path(ensurepip.__file__).parent; assert p.name == \'ensurepip\'; shutil.rmtree(p)" && python -c "import importlib.util as u; assert u.find_spec(\'pip\') is None and u.find_spec(\'ensurepip\') is None"'
+          Path(sys.argv[1]).write_text(text.replace(anchor,line+"\n"+anchor))
+          PY
+              cp "$work/Dockerfile" "$out/Dockerfile"
+              docker build --platform linux/amd64 -f "$work/Dockerfile" -t "$image" .
+              docker run --rm --network none --entrypoint python "$image" -c 'from importlib.metadata import version; import fastapi,starlette,psycopg,mcp,uvicorn; from flowops.api import factory; assert version("fastapi")=="0.168.5"; assert version("starlette")=="1.11.2"'
+              ;;
+            postgres-su-exec)
+              cat > "$work/Dockerfile" <<'DOCKER'
+          FROM postgres:18.7-alpine3.25@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
+          RUN set -eux; apk upgrade --no-cache; apk add --no-cache su-exec; test -f /usr/local/bin/gosu; test "$(su-exec postgres id -u)" = "$(id -u postgres)"; rm /usr/local/bin/gosu; ln -s "$(command -v su-exec)" /usr/local/bin/gosu; test "$(gosu postgres id -u)" = "$(id -u postgres)"
+          DOCKER
+              cp "$work/Dockerfile" "$out/Dockerfile"
+              docker build --platform linux/amd64 -t "$image" "$work"
+              # No published ports or access to a host database.
+              name="flowops-pg-preflight-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+              trap 'docker rm -fv "$name" >/dev/null 2>&1 || true' EXIT
+              export POSTGRES_PASSWORD="$(openssl rand -hex 32)"
+              docker run -d --name "$name" --network none --security-opt no-new-privileges:true -e POSTGRES_PASSWORD "$image" >/dev/null
+              unset POSTGRES_PASSWORD
+              ready=0
+              for i in $(seq 1 60); do
+                if docker exec -u postgres "$name" pg_isready -q -U postgres -d postgres && docker exec "$name" sh -c 'test "$(cat /proc/1/comm)" = postgres'; then
+                  ready=1; break
+                fi
+                sleep 2
+              done
+              test "$ready" = 1
+              test "$(docker exec -u postgres "$name" psql -U postgres -d postgres -Atqc 'SELECT 42')" = 42
+              docker exec "$name" sh -c 'uid="$(id -u postgres)"; test "$uid" != 0; test "$(awk '\''/^Uid:/{print $2}'\'' /proc/1/status)" = "$uid"'
+              ;;
+            n8n-patched)
+              # Experimental major-version overrides: not a vendor-supported n8n image.
+              # Resolve Alpine build tooling to a digest; never retain apk in final image.
+              docker pull --platform linux/amd64 alpine:3.25
+              apkbase=$(docker image inspect --format '{{index .RepoDigests 0}}' alpine:3.25)
+              [[ "$apkbase" =~ @sha256:[a-f0-9]{64}$ ]]
+              printf '%s\n' "$apkbase" > "$out/apk-builder-digest.txt"
+              cat > "$work/Dockerfile" <<'DOCKER'
+          # syntax=docker/dockerfile:1.29.0@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
+          ARG APK_BASE
+          FROM ${APK_BASE} AS apktools
+          RUN apk add --no-cache apk-tools-static
+          FROM docker.n8n.io/n8nio/n8n:3.7.6@sha256:159f0a34add1ebc16dfc788997f2c2d7efafc505527ce735564245520df7d7b4
+          USER root
+          RUN --mount=from=apktools,source=/sbin/apk.static,target=/tmp/apk.static,ro --mount=from=apktools,source=/etc/apk/keys,target=/tmp/apk-keys,ro set -eux; printf '%s\n' 'https://dl-cdn.alpinelinux.org/alpine/v3.25/main' 'https://dl-cdn.alpinelinux.org/alpine/v3.25/community' > /tmp/flowops-repositories; /tmp/apk.static --keys-dir /tmp/apk-keys --repositories-file /tmp/flowops-repositories upgrade --no-cache; rm /tmp/flowops-repositories; test ! -e /sbin/apk
+          COPY patch-n8n.cjs /tmp/patch-n8n.cjs
+          RUN set -eux; command -v npm; mkdir -p /tmp/flowops-npm/domutils /tmp/flowops-npm/parse5 /usr/local/share/flowops-patches; for pkg in domutils parse5; do case "$pkg" in domutils) version=4.1.2;; parse5) version=8.1.1;; esac; npm --prefix "/tmp/flowops-npm/$pkg" install --package-lock-only --ignore-scripts --no-audit --no-fund --save-exact --registry=https://registry.npmjs.org "$pkg@$version"; npm --prefix "/tmp/flowops-npm/$pkg" ci --ignore-scripts --no-audit --no-fund --registry=https://registry.npmjs.org; cp "/tmp/flowops-npm/$pkg/package-lock.json" "/usr/local/share/flowops-patches/$pkg-package-lock.json"; done; node /tmp/patch-n8n.cjs; rm -rf /tmp/flowops-npm /tmp/patch-n8n.cjs; npm cache clean --force
+          USER node
+          DOCKER
+              cat > "$work/patch-n8n.cjs" <<'JS'
+          const fs = require('node:fs');
+          const path = require('node:path');
+          const { createRequire } = require('node:module');
+          const assert = require('node:assert/strict');
+          const root = '/usr/local/lib/node_modules/n8n/node_modules/.pnpm';
+          const patches = [
+            ['domutils', '2.8.0', '4.1.2'],
+            ['domutils', '3.2.2', '4.1.2'],
+            ['parse5', '7.3.0', '8.1.1'],
+          ];
+          // Copy complete installed package trees, not altered metadata or ignored CVEs.
+          for (const [name, oldVersion, newVersion] of patches) {
+            const parent = path.join(root, name + '@' + oldVersion, 'node_modules');
+            const target = path.join(parent, name);
+            const source = '/tmp/flowops-npm/' + name + '/node_modules';
+            assert.equal(fs.realpathSync(target), target);
+            const old = JSON.parse(fs.readFileSync(path.join(target, 'package.json'), 'utf8'));
+            const replacement = JSON.parse(fs.readFileSync(path.join(source, name, 'package.json'), 'utf8'));
+            assert.equal(old.name, name);
+            assert.equal(old.version, oldVersion);
+            assert.equal(replacement.name, name);
+            assert.equal(replacement.version, newVersion);
+            fs.rmSync(target, {recursive: true, force: false});
+            fs.cpSync(path.join(source, name), target, {recursive: true, errorOnExist: true});
+            const nested = path.join(target, 'node_modules');
+            fs.mkdirSync(nested, {recursive: true});
+            for (const entry of fs.readdirSync(source)) {
+              if (entry === name || entry.startsWith('.')) continue;
+              const dst = path.join(nested, entry);
+              assert(!fs.existsSync(dst), 'unexpected overlapping package: ' + dst);
+              fs.cpSync(path.join(source, entry), dst, {recursive: true, errorOnExist: true});
+            }
+            const api = createRequire(path.join(parent, 'flowops-probe.cjs'))(name);
+            if (name === 'domutils') assert.equal(typeof api.getChildren, 'function');
+            if (name === 'parse5') assert.equal(typeof api.parse('<p>flowops</p>'), 'object');
+            console.log(name, oldVersion, '->', newVersion);
+          }
+          JS
+              cp "$work/Dockerfile" "$work/patch-n8n.cjs" "$out/"
+              docker build --platform linux/amd64 --build-arg "APK_BASE=$apkbase" -t "$image" "$work"
+              docker run --rm --network none --entrypoint n8n "$image" --version
+              for pkg in domutils parse5; do
+                docker run --rm --network none --entrypoint cat "$image" "/usr/local/share/flowops-patches/$pkg-package-lock.json" > "$out/$pkg-package-lock.json"
+              done
+              ;;
+            n8n-maintenance-official)
+              # Official maintained v2: diagnostic only, no assumed v3 compatibility.
+              upstream='docker.n8n.io/n8nio/n8n:2.50.20'
+              docker pull --platform linux/amd64 "$upstream"
+              docker image inspect --format '{{json .RepoDigests}}' "$upstream" > "$out/upstream-digests.json"
+              docker tag "$upstream" "$image"
+              ;;
+            *) exit 2;;
+          esac
+          docker image inspect --format '{{.Id}}' "$image" > "$out/image-id.txt"
+          printf '%s\n' "$CANDIDATE" > "$out/candidate.txt"
+      - name: Complete report and unchanged release gates
+        run: |
+          set -Eeuo pipefail
+          out="$RUNNER_TEMP/flowops-hardened-evidence"
+          image=$(cat "$out/image-id.txt")
+          [[ "$image" =~ ^sha256:[a-f0-9]{64}$ ]]
+          trivy image --image-src docker --scanners vuln --format json --output "$out/vulnerabilities.json" "$image"
+          trivy image --image-src docker --format cyclonedx --output "$out/sbom.cdx.json" "$image"
+          critical=0; high=0
+          trivy image --image-src docker --scanners vuln --severity CRITICAL --exit-code 1 "$image" || critical=$?
+          trivy image --image-src docker --scanners vuln --severity HIGH --ignore-unfixed --exit-code 1 "$image" || high=$?
+          printf 'CRITICAL exit=%s\nFixable HIGH exit=%s\n' "$critical" "$high" | tee "$out/gate-results.txt"
+          test "$critical" = 0 && test "$high" = 0
+      - name: Upload complete diagnostic evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: hardened-${{ matrix.candidate }}
+          path: ${{ runner.temp }}/flowops-hardened-evidence/
+          if-no-files-found: warn
+          retention-days: 7
