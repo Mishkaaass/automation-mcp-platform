@@ -248,15 +248,7 @@ def ensure_workflow(env, tokens, interactive=True):
 
 
 def start_existing(env):
-    args = lab.compose_args()
-    for service in ('db', 'core', 'n8n'):
-        ids = lab.execute(args + ['ps', '-a', '-q', service], env, True, 30).splitlines()
-        require(len(ids) == 1, 'Expected one existing container: ' + service + '. Use lab.py up for a new checkout.')
-        info, = json.loads(lab.execute(['docker', 'inspect', ids[0]], env, True, 30))
-        labels = info['Config']['Labels'] or {}
-        require(labels.get('com.docker.compose.project') == lab.PROJECT and
-                labels.get('com.docker.compose.service') == service, 'Unexpected container ownership')
-    lab.execute(args + ['start', '--wait', '--wait-timeout', '150'], env)
+    lab.start_existing(env)
 
 
 def verify_all(env, interactive=True):
