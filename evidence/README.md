@@ -43,11 +43,35 @@ Source: operator terminal transcript after applying the 50-file reviewed upgrade
 - The second browser batch again extracted exactly three fictional open tickets and excluded the closed ticket. All three states and audit counts matched the table above. Exact replay was unchanged and no browser approvals were granted.
 - The local relay closed at exit. This verifies the reviewed source before the later digest/lock candidate changes; it does not certify the new locked build or hosted configuration.
 
-## Pending evidence
+## Hosted hardened runtime — 27 December 2026
 
-- Validate the subsequent hash-locked, digest-pinned release candidate on hosted CI; the earlier revised runtime is already accepted locally.
-- Run the hosted secret, source, dependency/image scans and full browser-to-n8n-to-MCP workflow, including the new disposable owner configuration. No hosted result exists yet.
-- The operator dashboard browser acceptance passed locally; its screenshots were not supplied and are not included in this capture set.
-- Complete platform verification, image digest pins, transitive dependency hashes, SBOM and protected release checks before claiming stable release.
+- [FlowOps verification #5](https://github.com/Mishkaaass/automation-mcp-platform/actions/runs/52102753683): all three jobs passed for PR #1 head `d909c0968824b612e23a62d1f50ef49eba9c00a9`.
+- The checkout merge SHA recorded in `image-identities.json` is `e24961338d77d30a756a07c32fb315830c157181`. The three image IDs were scanned before startup and the running IDs were compared with those scanned.
+- Source contracts: 32/32 tests, locked dependency installation, syntax and exact tracked allowlist checks. Secret and source security gates passed.
+- Clean PostgreSQL, core and n8n builds, actual PostgreSQL HTTP policy acceptance, scoped MCP stdio discovery/submit/replay/read, and denial of the approval tool passed.
+- The actual Chromium browser extracted exactly three open tickets and excluded the closed ticket. A fresh, disposable n8n owner was provisioned; the two scoped credentials and managed authenticated workflow were imported and published. The unauthenticated webhook was denied; replay did not duplicate persisted data.
+- The three browser incidents finished in the same states and with the same three audit events per record as the local acceptance table. MCP readback confirmed exact replay and no browser approvals.
+- Real Chromium dashboard login, replay, approval, transient failure, retry, mobile layout and no page errors passed. The published PNG/GIF captures above remain the original local evidence, not captures from this hosted job.
 
-Historical native HTTP checks and original source tests were real, but they do not prove the revised hosted job or macOS/Windows support. See [release checklist](../docs/RELEASE-CHECKLIST.md).
+### Exact scanned images and reports
+
+| Image | Docker config ID | CycloneDX 1.7 components |
+|---|---|---:|
+| PostgreSQL | `sha256:2a7770cd2486275b15c838f21448fede4cd21a503244b7a9e713b514129e3bef` | 55 |
+| Core | `sha256:9157e7b94d18c516ffd6b9cb09252ce54344954551da5f2e540950496f98cda6` | 122 |
+| n8n | `sha256:64dbfb4f40ee03d02047e5d8e2eb34799119120612b321a2f605bdfc43f85f9b` | 1992 |
+
+[GitHub artifact 17973484815](https://github.com/Mishkaaass/automation-mcp-platform/actions/runs/52102753683/artifacts/17973484815) contains three complete vulnerability JSON reports, three CycloneDX SBOMs and the commit/image identity record. Downloaded archive SHA-256 verified against the GitHub artifact metadata:
+
+```text
+7b2b4b5211dc0ea4d096b6158d208d7e9ecd8265147a6047a06a9343a7e9e5ef
+```
+
+The artifact expires on 10 January 2027 unless retained separately. This is checksum-backed CI evidence, not a signed provenance attestation. There were no CRITICAL or HIGH findings with a reported fix; see the complete [residual-risk review](../docs/SECURITY.md#hosted-scan-results-and-residual-risk). The release must still be tied to its own final tested revision.
+
+## Remaining release conditions
+
+- Reverify the exact final revision, active required checks and branch protection before merge/tag.
+- Retain the final release's scanner artifacts and verify their checksum. Do not publish credentials, local state or third-party image binaries.
+- Native macOS/Windows and Docker Desktop full-stack acceptance remain unverified and outside the accepted hosted Linux scope.
+- No production security certification, signed provenance or AI-model execution is claimed.
