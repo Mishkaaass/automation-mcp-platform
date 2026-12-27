@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        candidate: [core-runtime-only, postgres-su-exec, n8n-patched, n8n-maintenance-official]
+        candidate: [postgres-su-exec, n8n-patched]
     env:
       CANDIDATE: ${{ matrix.candidate }}
     steps:
@@ -46,10 +46,12 @@ jobs:
             postgres-su-exec)
               cat > "$work/Dockerfile" <<'DOCKER'
           FROM postgres:18.7-alpine3.25@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
-          RUN set -eux; apk upgrade --no-cache; apk add --no-cache su-exec; test -f /usr/local/bin/gosu; test "$(su-exec postgres id -u)" = "$(id -u postgres)"; rm /usr/local/bin/gosu; ln -s "$(command -v su-exec)" /usr/local/bin/gosu; test "$(gosu postgres id -u)" = "$(id -u postgres)"
+          RUN set -eux; apk upgrade --no-cache; apk add --no-cache su-exec; test -f /usr/local/bin/gosu; test "$(su-exec postgres id -u)" = "$(id -u postgres)"; old="$(sha256sum /usr/local/bin/gosu | cut -d " " -f1)"; rm /usr/local/bin/gosu; cp "$(command -v su-exec)" /usr/local/bin/gosu; chmod 0755 /usr/local/bin/gosu; test ! -L /usr/local/bin/gosu; cmp /usr/local/bin/gosu "$(command -v su-exec)"; test "$old" != "$(sha256sum /usr/local/bin/gosu | cut -d " " -f1)"; test "$(gosu postgres id -u)" = "$(id -u postgres)"
           DOCKER
               cp "$work/Dockerfile" "$out/Dockerfile"
               docker build --platform linux/amd64 -t "$image" "$work"
+              # Verify the final filesystem, not only the build log.
+              docker run --rm --network none --entrypoint sh "$image" -ec 'test ! -L /usr/local/bin/gosu; cmp /usr/local/bin/gosu /sbin/su-exec; sha256sum /usr/local/bin/gosu /sbin/su-exec' | tee "$out/privilege-helper-identity.txt"
               # No published ports or access to a host database.
               name="flowops-pg-preflight-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
               trap 'docker rm -fv "$name" >/dev/null 2>&1 || true' EXIT
@@ -70,8 +72,23 @@ jobs:
             n8n-patched)
               # Experimental major-version overrides: not a vendor-supported n8n image.
               # Resolve Alpine build tooling to a digest; never retain apk in final image.
-              docker pull --platform linux/amd64 alpine:3.25
-              apkbase=$(docker image inspect --format '{{index .RepoDigests 0}}' alpine:3.25)
+              # Both upstream paths are official. Only accept the exact original digest.
+              digest='sha256:159f0a34add1ebc16dfc788997f2c2d7efafc505527ce735564245520df7d7b4'
+              base=''
+              for delay in 0 20 60; do
+                sleep "$delay"
+                for registry in docker.n8n.io/n8nio/n8n docker.io/n8nio/n8n; do
+                  ref="$registry@$digest"
+                  if docker pull --platform linux/amd64 "$ref"; then base="$ref"; break 2; fi
+                done
+              done
+              test -n "$base"
+              docker image inspect --format '{{json .RepoDigests}}' "$base" | tee "$out/upstream-digests.json"
+              grep -F "@$digest" "$out/upstream-digests.json"
+              docker tag "$base" flowops-n8n-base:verified
+              test "$(docker image inspect --format '{{.Id}}' "$base")" = "$(docker image inspect --format '{{.Id}}' flowops-n8n-base:verified)"
+              apkbase='alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e'
+              docker pull --platform linux/amd64 "$apkbase"
               [[ "$apkbase" =~ @sha256:[a-f0-9]{64}$ ]]
               printf '%s\n' "$apkbase" > "$out/apk-builder-digest.txt"
               cat > "$work/Dockerfile" <<'DOCKER'
@@ -79,7 +96,7 @@ jobs:
           ARG APK_BASE
           FROM ${APK_BASE} AS apktools
           RUN apk add --no-cache apk-tools-static
-          FROM docker.n8n.io/n8nio/n8n:3.7.6@sha256:159f0a34add1ebc16dfc788997f2c2d7efafc505527ce735564245520df7d7b4
+          FROM flowops-n8n-base:verified
           USER root
           RUN --mount=from=apktools,source=/sbin/apk.static,target=/tmp/apk.static,ro --mount=from=apktools,source=/etc/apk/keys,target=/tmp/apk-keys,ro set -eux; printf '%s\n' 'https://dl-cdn.alpinelinux.org/alpine/v3.25/main' 'https://dl-cdn.alpinelinux.org/alpine/v3.25/community' > /tmp/flowops-repositories; /tmp/apk.static --keys-dir /tmp/apk-keys --repositories-file /tmp/flowops-repositories upgrade --no-cache; rm /tmp/flowops-repositories; test ! -e /sbin/apk
           COPY patch-n8n.cjs /tmp/patch-n8n.cjs
