@@ -1,0 +1,17 @@
+.lab/
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.env
+*.sqlite*
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+*.sqlite3*
+.coverage
+htmlcov/
+.mypy_cache/
+.ruff_cache/

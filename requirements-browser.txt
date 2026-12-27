@@ -1,0 +1,2 @@
+# Same Playwright version used by the existing browser acceptance workflow.
+playwright==1.66.1

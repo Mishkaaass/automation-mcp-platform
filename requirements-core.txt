@@ -1,0 +1,4 @@
+# Direct candidate pins; transitive resolution and security scan required before release.
+fastapi==0.128.2
+uvicorn==0.48.0
+pydantic==2.13.5

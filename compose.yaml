@@ -1,0 +1,78 @@
+services:
+  db:
+    image: postgres:18.7-alpine3.24@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${FLOWOPS_DB_ADMIN_PASSWORD:?run lab.py}
+      FLOWOPS_DB_PASSWORD: ${FLOWOPS_DB_PASSWORD:?run lab.py}
+    volumes:
+      - database:/var/lib/postgresql
+      - ./deploy/01-app.sh:/docker-entrypoint-initdb.d/01-app.sh:ro
+    networks: [storage]
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U postgres -d flowops']
+      interval: 3s
+      timeout: 3s
+      retries: 30
+    mem_limit: 384m
+    cpus: 1.0
+    security_opt: [no-new-privileges:true]
+  core:
+    build: .
+    environment:
+      FLOWOPS_DB_HOST: db
+      FLOWOPS_DB_PASSWORD: ${FLOWOPS_DB_PASSWORD:?run lab.py}
+      FLOWOPS_OPERATOR_TOKEN: ${FLOWOPS_OPERATOR_TOKEN:?run lab.py}
+      FLOWOPS_N8N_TOKEN: ${FLOWOPS_N8N_TOKEN:?run lab.py}
+      FLOWOPS_MCP_TOKEN: ${FLOWOPS_MCP_TOKEN:?run lab.py}
+      FLOWOPS_MCP_API: http://127.0.0.1:8080
+    depends_on:
+      db: {condition: service_healthy}
+    ports: ['127.0.0.1:18086:8080']
+    networks: [edge, storage]
+    read_only: true
+    tmpfs: ['/tmp:rw,noexec,nosuid,size=16m']
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 256m
+    cpus: 1.0
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/healthz',timeout=2).close()"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:3.7.6@sha256:159f0a34add1ebc16dfc788997f2c2d7efafc505527ce735564245520df7d7b4
+    environment:
+      N8N_HOST: localhost
+      N8N_PORT: 5678
+      N8N_PROTOCOL: http
+      WEBHOOK_URL: http://localhost:15678/
+      N8N_EDITOR_BASE_URL: http://localhost:15678/
+      N8N_ENCRYPTION_KEY: ${FLOWOPS_N8N_ENCRYPTION_KEY:?run lab.py}
+      N8N_SECURE_COOKIE: 'false'
+      N8N_DIAGNOSTICS_ENABLED: 'false'
+      N8N_VERSION_NOTIFICATIONS_ENABLED: 'false'
+      N8N_PERSONALIZATION_ENABLED: 'false'
+      N8N_COMMUNITY_PACKAGES_ENABLED: 'false'
+      N8N_BLOCK_ENV_ACCESS_IN_NODE: 'true'
+      N8N_BLOCK_FILE_ACCESS_TO_N8N_FILES: 'true'
+      NODES_EXCLUDE: '["n8n-nodes-base.executeCommand","n8n-nodes-base.localFileTrigger","n8n-nodes-base.readWriteFile","n8n-nodes-base.code","n8n-nodes-base.ssh"]'
+      EXECUTIONS_DATA_SAVE_ON_SUCCESS: none
+      EXECUTIONS_DATA_SAVE_ON_ERROR: all
+      EXECUTIONS_DATA_MAX_AGE: 24
+      GENERIC_TIMEZONE: UTC
+    volumes:
+      - n8n_state:/home/node/.n8n
+    ports: ['127.0.0.1:15678:5678']
+    networks: [edge]
+    mem_limit: 1024m
+    cpus: 1.5
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+networks:
+  edge: {internal: true}
+  storage: {internal: true}
+volumes:
+  database: {}
+  n8n_state: {}

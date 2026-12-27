@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="320" viewBox="0 0 1200 320" role="img" aria-labelledby="title desc">
+<title id="title">FlowOps — Automation and AI orchestration lab</title><desc id="desc">Browser to workflow to policy engine to database to MCP, with human approval.</desc>
+<defs><linearGradient id="bg" x2="1" y2="1"><stop stop-color="#0c172b"/><stop offset="1" stop-color="#17334c"/></linearGradient><pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse"><path d="M32 0H0V32" fill="none" stroke="#91a8c6" stroke-opacity=".07"/></pattern></defs>
+<rect x="1" y="1" width="1198" height="318" rx="23" fill="url(#bg)" stroke="#344b62"/><rect x="1" y="1" width="1198" height="318" rx="23" fill="url(#grid)"/>
+<g font-family="system-ui,Segoe UI,sans-serif"><rect x="47" y="41" width="36" height="36" rx="9" fill="#2dd4bf"/><path d="M55 64h9V52h12v6h-6v12H55z" fill="#0d2435"/><text x="96" y="63" font-size="15" font-weight="700" letter-spacing="2.8" fill="#a6c7dc">AUTOMATION ENGINEERING LAB</text>
+<text x="47" y="131" font-size="65" font-weight="750" letter-spacing="-3" fill="#f4f8fc">Flow<tspan fill="#5eead4">Ops</tspan></text>
+<text x="50" y="165" font-size="21" fill="#d3e1ef">From browser events to accountable workflow execution.</text>
+<g transform="translate(49 205)" font-size="16" font-weight="600" text-anchor="middle">
+<path d="M164 29h31m164 0h31m164 0h31m164 0h31" fill="none" stroke="#5eead4" stroke-width="2" stroke-dasharray="4 4"/>
+<g><rect width="164" height="58" rx="9" fill="#213a54" stroke="#48637e"/><text x="82" y="35" fill="#e5f0f9">Browser</text></g>
+<g transform="translate(195)"><rect width="164" height="58" rx="9" fill="#213a54" stroke="#48637e"/><text x="82" y="35" fill="#e5f0f9">n8n</text></g>
+<g transform="translate(390)"><rect width="164" height="58" rx="9" fill="#143b3e" stroke="#42bcae"/><text x="82" y="35" fill="#a7f3e4">Policy API</text></g>
+<g transform="translate(585)"><rect width="164" height="58" rx="9" fill="#213a54" stroke="#48637e"/><text x="82" y="35" fill="#e5f0f9">PostgreSQL</text></g>
+<g transform="translate(780)"><rect width="164" height="58" rx="9" fill="#213a54" stroke="#48637e"/><text x="82" y="35" fill="#e5f0f9">MCP</text></g>
+</g><g transform="translate(1030 51)"><circle cx="49" cy="49" r="49" fill="#1f394f" stroke="#48637e"/><path d="M49 20l25 10v18c0 18-13 29-25 34-12-5-25-16-25-34V30z" fill="none" stroke="#5eead4" stroke-width="3"/><path d="M37 50l8 8 16-18" fill="none" stroke="#5eead4" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></g>
+<text x="50" y="294" font-size="13" letter-spacing="1.7" fill="#a8bed1">AUTHENTICATED INTAKE  /  HUMAN APPROVAL  /  IDEMPOTENT REPLAY  /  AUDITABLE STATE</text></g></svg>

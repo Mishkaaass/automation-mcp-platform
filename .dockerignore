@@ -1,0 +1,11 @@
+*
+!flowops/
+!flowops/**
+!requirements-core.txt
+!requirements-integration.txt
+!Dockerfile
+!locks/
+!locks/runtime/
+!locks/runtime/requirements.txt
+**/__pycache__/
+**/*.pyc

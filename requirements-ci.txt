@@ -1,0 +1,3 @@
+# Hosted runner only; used to create a random disposable n8n owner hash.
+bcrypt==5.1.0
+-r requirements-browser.txt

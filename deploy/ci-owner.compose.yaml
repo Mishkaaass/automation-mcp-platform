@@ -1,0 +1,9 @@
+# Hosted disposable CI only; lab.py never loads this for local runs.
+services:
+  n8n:
+    environment:
+      N8N_INSTANCE_OWNER_MANAGED_BY_ENV: 'true'
+      N8N_INSTANCE_OWNER_EMAIL: flowops-ci@example.invalid
+      N8N_INSTANCE_OWNER_FIRST_NAME: FlowOps
+      N8N_INSTANCE_OWNER_LAST_NAME: CI
+      N8N_INSTANCE_OWNER_PASSWORD_HASH: ${FLOWOPS_CI_OWNER_HASH:?hosted CI only}

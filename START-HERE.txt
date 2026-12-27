@@ -1,0 +1,4 @@
+FlowOps / locally accepted engineering workshop
+Start with README.md. Native mode needs no Docker; browser preview writes only private fictional evidence.
+The original full Linux stack passed on 27 December 2026. The revised CI, security scans, target rebuild and stable-release locks remain pending.
+Do not share generated credentials, change host networks or use a production host.
