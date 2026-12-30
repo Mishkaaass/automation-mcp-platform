@@ -444,7 +444,7 @@ def factory(service: SupportService | None = None, worker_status=None, *, listen
     async def metrics_text():
         outbox = await run_in_threadpool(service.tickets.stats) if service.tickets else None
         workers = worker_status() if worker_status else None
-        return Response(telemetry.render(service.metrics(), outbox, workers),
+        return Response(telemetry.render(await run_in_threadpool(service.metrics), outbox, workers),
                         media_type="text/plain; version=0.0.4; charset=utf-8",
                         headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})
 
@@ -454,7 +454,7 @@ def factory(service: SupportService | None = None, worker_status=None, *, listen
 
     @app.get("/api/status")
     async def status():
-        return service.metrics()
+        return await run_in_threadpool(service.metrics)
 
     @app.post("/api/session", status_code=201)
     async def start(request: Request):
@@ -462,7 +462,7 @@ def factory(service: SupportService | None = None, worker_status=None, *, listen
             if chunk:
                 raise HTTPException(400, "Session creation takes no body.")
         try:
-            return {"token": service.new_session(), "expires_after_idle_seconds": service.ttl}
+            return {"token": await run_in_threadpool(service.new_session), "expires_after_idle_seconds": service.ttl}
         except SupportError as exc:
             raise HTTPException(exc.status, exc.detail) from None
 
@@ -472,7 +472,7 @@ def factory(service: SupportService | None = None, worker_status=None, *, listen
         if set(data) != {"code"}:
             raise HTTPException(422, "Expected demo access code only.")
         try:
-            return service.new_demo_session(data["code"])
+            return await run_in_threadpool(service.new_demo_session, data["code"])
         except SupportError as exc:
             raise HTTPException(exc.status, exc.detail) from None
 
