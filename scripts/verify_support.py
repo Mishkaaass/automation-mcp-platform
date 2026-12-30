@@ -18,11 +18,15 @@ ROOT = Path(__file__).resolve().parents[1]
 BASE = f"http://127.0.0.1:{PORT}"
 
 
-def browser_acceptance(orders):
+def browser_acceptance(orders, media=None):
     page_errors = []
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch()
-        context = browser.new_context()
+        options = {"viewport": {"width": 1280, "height": 900}}
+        if media:
+            media.mkdir(parents=True, exist_ok=True)
+            options.update(record_video_dir=str(media), record_video_size={"width": 1280, "height": 900})
+        context = browser.new_context(**options)
         page = context.new_page()
         page.on("pageerror", lambda error: page_errors.append(str(error)))
         page.goto(BASE)
@@ -53,13 +57,21 @@ def browser_acceptance(orders):
         expect(replies.last).to_contain_text("NS-1001: dispatched", timeout=20000)
         ask("Track order NS-1002", "No order was found")
         ask("Track order NS-2001", "No order was found")
+        if media:
+            page.screenshot(path=str(media / "support-order-isolation.png"), full_page=True)
+            page.wait_for_timeout(1200)
         expect(page.locator("#reset")).to_be_enabled()
         page.locator("#reset").click()
         expect(page.locator("#account-status")).to_have_text("Guest session")
         expect(page.locator("#messages")).not_to_contain_text("NS-1001")
         expect(page.locator("#track-demo")).to_be_hidden()
         ask("How long does express shipping take?", "Express shipping takes 1-2 business days.")
+        if media:
+            page.screenshot(path=str(media / "support-grounded-policy.png"), full_page=True)
+            page.wait_for_timeout(1200)
         context.close()
+        if media:
+            page.video.save_as(str(media / "support-walkthrough.webm"))
         browser.close()
     if page_errors:
         raise RuntimeError("Browser reported page errors")
@@ -68,6 +80,7 @@ def browser_acceptance(orders):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--report", type=Path)
+    parser.add_argument("--media", type=Path)
     args = parser.parse_args()
 
     # Bypass the HTTP gateway to prove that the MCP server itself enforces scope.
@@ -91,7 +104,7 @@ def main():
             time.sleep(.05)
         if not server.started:
             raise RuntimeError("Could not start owned local support server")
-        browser_acceptance(orders)
+        browser_acceptance(orders, args.media)
         print("PASS: Chromium guest, demo login, actual MCP order, ownership denial and reset")
 
         completed = subprocess.run([sys.executable, "scripts/support_load.py", "--users", "100"],

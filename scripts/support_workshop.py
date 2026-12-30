@@ -108,7 +108,7 @@ def ensure_support_workflow(env, tokens):
         time.sleep(2)
 
 
-def verify_browser_handoff(delivery, path, operator):
+def verify_browser_handoff(delivery, path, operator, media=None):
     """Exercise the same live worker and actual workflow from Chromium."""
     import threading
     import uvicorn
@@ -130,7 +130,12 @@ def verify_browser_handoff(delivery, path, operator):
             lab.require(server.started, "Support browser server failed to start")
             with sync_playwright() as pw:
                 browser = pw.chromium.launch()
-                page = browser.new_page()
+                options = {"viewport": {"width": 1280, "height": 900}}
+                if media:
+                    media.mkdir(parents=True, exist_ok=True)
+                    options.update(record_video_dir=str(media), record_video_size={"width": 1280, "height": 900})
+                context = browser.new_context(**options)
+                page = context.new_page()
                 errors = []
                 page.on("pageerror", lambda error: errors.append(str(error)))
                 page.goto(f"http://127.0.0.1:{PORT}/")
@@ -158,6 +163,9 @@ def verify_browser_handoff(delivery, path, operator):
                 page.locator("#ticket-status").click()
                 expect(page.locator("#ticket-info")).to_have_text(ticket_id + " · delivered")
                 expect(page.locator(".bubble.assistant").last).to_contain_text("technical-support")
+                if media:
+                    page.screenshot(path=str(media / "support-ticket-delivered.png"), full_page=True)
+                    page.wait_for_timeout(1200)
                 expect(page.locator("#login")).to_be_enabled()
                 page.locator("#demo-code").fill(orders.codes["south-a"])
                 page.locator("#login").click()
@@ -169,6 +177,9 @@ def verify_browser_handoff(delivery, path, operator):
                 page.locator("#question").fill("Ticket status " + ticket_id)
                 page.locator("#send").click()
                 expect(page.locator(".bubble.assistant").last).to_contain_text("No ticket was found")
+                context.close()
+                if media:
+                    page.video.save_as(str(media / "support-handoff.webm"))
                 browser.close()
                 lab.require(not errors, "Support handoff browser reported page errors")
         finally:
@@ -215,7 +226,7 @@ def verify_parallel_delivery(delivery, path, operator):
             "attempts": outbox.stats()["attempts"], "parallel_claim_barrier": "passed"}
 
 
-def verify(tokens, report_path=None):
+def verify(tokens, report_path=None, media=None):
     import tempfile
     from fastapi.testclient import TestClient
 
@@ -297,7 +308,7 @@ def verify(tokens, report_path=None):
             final = ask(alice, "new-status-001", "Ticket status " + ticket_id)
             assert final["ticket"]["state"] == "delivered"
             assert final["ticket"]["queue"] == "logistics"
-        verify_browser_handoff(delivery, Path(tmp) / "browser-outbox.sqlite", op)
+        verify_browser_handoff(delivery, Path(tmp) / "browser-outbox.sqlite", op, media)
         parallel = verify_parallel_delivery(delivery, Path(tmp) / "parallel-outbox.sqlite", op)
         report = {"support_workflow": "passed", "real_n8n_webhook": "passed",
                   "browser_to_worker_to_n8n_to_postgresql": "passed",
@@ -317,6 +328,7 @@ def main():
     parser.add_argument("--model", help="Optional installed local Ollama model")
     parser.add_argument("--verify", action="store_true", help="Run disposable real workflow acceptance and exit")
     parser.add_argument("--report", type=Path)
+    parser.add_argument("--media", type=Path)
     parser.add_argument("--workers", type=int, choices=range(1, 5), default=2,
                         help="Bounded local delivery workers (1-4, default 2)")
     args = parser.parse_args()
@@ -326,7 +338,7 @@ def main():
     with local_access.access(env):
         ensure_support_workflow(env, tokens)
         if args.verify:
-            verify(tokens, args.report)
+            verify(tokens, args.report, args.media)
             return
         orders = DemoOrders()
         selector = OllamaSelector(args.model) if args.model else None

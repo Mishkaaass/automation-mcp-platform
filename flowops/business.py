@@ -170,7 +170,8 @@ class BusinessInbox:
             if previous is not None:
                 if previous["fingerprint"] != fingerprint:
                     raise Conflict("Business request ID conflicts with existing content")
-                row = q(c, "SELECT * FROM business_inbox WHERE id=?", (previous["record_id"],)).fetchone()
+                sql = "SELECT * FROM business_inbox WHERE id=?"+(" FOR UPDATE" if self.store.dsn else "")
+                row = q(c, sql, (previous["record_id"],)).fetchone()
                 return self.detail(c,row)
             now = self.store.now()
             inserted = q(c, """INSERT INTO business_inbox
@@ -205,7 +206,8 @@ class BusinessInbox:
 
     def list(self):
         with self.store.transaction() as c:
-            rows = self.store.query(c,"SELECT * FROM business_inbox ORDER BY created DESC,id DESC LIMIT 50").fetchall()
+            sql = "SELECT * FROM business_inbox ORDER BY created DESC,id DESC LIMIT 50"+(" FOR UPDATE" if self.store.dsn else "")
+            rows = self.store.query(c,sql).fetchall()
             return [self.detail(c,row) for row in rows]
 
     def decide(self, key, action):

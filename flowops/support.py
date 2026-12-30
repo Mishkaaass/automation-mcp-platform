@@ -94,13 +94,14 @@ class NoRedirect(HTTPRedirectHandler):
 
 class OllamaSelector:
     """A real local model selects evidence IDs; raw model prose is never rendered."""
-    def __init__(self, model: str, *, timeout=8):
+    def __init__(self, model: str, *, timeout=8, require_inference=False):
         if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,79}", model) or "cloud" in model.lower():
             raise ValueError("Use an installed, local Ollama model name (not a cloud model).")
         if not 1 <= timeout <= 60:
             raise ValueError("Model socket timeout must be 1-60 seconds")
         self.model = model
         self.timeout = timeout
+        self.require_inference = require_inference
 
     def __call__(self, question: str, candidates: list[Article]) -> list[str]:
         schema = {
@@ -134,6 +135,8 @@ class OllamaSelector:
             result = json.loads(raw)
             if result.get("done") is not True:
                 raise ValueError("incomplete model response")
+            if self.require_inference and (result.get("model") != self.model or type(result.get("eval_count")) is not int or result["eval_count"] <= 0):
+                raise ValueError("Missing actual model generation metadata")
             selected = json.loads(result["message"]["content"])
             if not isinstance(selected, dict) or set(selected) != {"ids"}:
                 raise ValueError("unexpected response shape")

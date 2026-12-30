@@ -13,7 +13,7 @@ from urllib.error import HTTPError
 from urllib.request import build_opener, ProxyHandler, Request
 
 from flowops.support_distributed import fixture_codes, redis_client, RedisSupport
-from flowops.support import SupportError
+from flowops.support import SupportError, factory
 from flowops.support_orders import read_order
 
 PORTS = (18087, 18089)
@@ -134,6 +134,40 @@ def main():
                 raise RuntimeError("Expired lease was allowed to acknowledge")
         assert b.ask(lease_token, "lease-test-01", "shipping") == result
 
+        # Real Redis admission shared across service instances, with a controlled
+        # provider. This proves bounded admission, not real LLM throughput.
+        model_entered, model_release = threading.Event(), threading.Event()
+        def slow_selector(question, candidates):
+            model_entered.set()
+            if not model_release.wait(5):
+                raise RuntimeError("Controlled model admission timed out")
+            return ["shipping"]
+        one = RedisSupport(redis, namespace+"-model", secret=secret,
+                           selector=slow_selector, model_slots=1)
+        two = RedisSupport(redis, namespace+"-model", secret=secret,
+                           selector=slow_selector, model_slots=1)
+        ta,tb=one.new_session(),two.new_session()
+        with ThreadPoolExecutor(max_workers=1) as executor:
+            active=executor.submit(one.ask,ta,"model-slot-001","shipping")
+            try:
+                assert model_entered.wait(3)
+                assert two.ask(tb,"model-slot-002","shipping")["mode"]=="fallback_busy"
+                assert two.metrics()["active_model_calls"]==1
+            finally:
+                model_release.set()
+            assert active.result(timeout=5)["mode"]=="ollama"
+        assert one.metrics()["active_model_calls"]==0
+        from fastapi.testclient import TestClient
+        # An authentication failure against the real Redis instance must fail
+        # closed, not silently create an inconsistent local session.
+        invalid_client=redis_client(secrets.token_hex(32))
+        try:
+            unavailable=RedisSupport(invalid_client,namespace+"-fail",secret=secret)
+            with TestClient(factory(unavailable),base_url="http://127.0.0.1:18087") as client:
+                assert client.post("/api/session").status_code==503
+                assert client.get("/api/status").status_code==503
+        finally:
+            invalid_client.close()
         sessions = [call(PORTS[i%2], "/api/session", post=True)[1]["token"] for i in range(100)]
         barrier = threading.Barrier(100, timeout=20)
         def user(pair):
@@ -151,6 +185,7 @@ def main():
         report = {"replicas": 2, "shared_redis": True, "redis_version": redis.info("server")["redis_version"],
                   "restart_replay": "passed", "cross_account_denial": "passed",
                   "shared_rate_limit": "passed", "fenced_expired_lease": "passed",
+                  "global_model_admission_controlled_provider": "passed", "redis_fail_closed": "passed",
                   "offline_concurrent_clients": 100, "cross_replica_replays": 100,
                   "p50_ms": round((durations[49]+durations[50])/2, 2),
                   "p95_ms": round(durations[94], 2),
@@ -163,7 +198,8 @@ def main():
             stop(port)
         # Delete only this acceptance run's random namespace, never FLUSHDB.
         keys = list(redis.scan_iter(match="flowops:dist:v1:"+namespace+":*"))
-        keys += list(redis.scan_iter(match="flowops:dist:v1:"+namespace+"-lease:*"))
+        for suffix in ("-lease","-model","-fail"):
+            keys += list(redis.scan_iter(match="flowops:dist:v1:"+namespace+suffix+":*"))
         if keys:
             redis.delete(*keys)
         redis.close()

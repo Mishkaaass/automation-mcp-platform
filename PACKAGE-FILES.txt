@@ -63,6 +63,8 @@ requirements-integration.txt
 requirements-test.txt
 scripts/browser_workshop.py
 scripts/business_workshop.py
+scripts/ci_live_model.sh
+scripts/ci_redis.sh
 scripts/ci_runtime.py
 scripts/lab.py
 scripts/local_access.py
@@ -73,6 +75,7 @@ scripts/support_load.py
 scripts/support_workshop.py
 scripts/verify_browser.py
 scripts/verify_distributed.py
+scripts/verify_live_model.py
 scripts/verify_support.py
 scripts/workshop.py
 tests/test_browser_workshop.py
