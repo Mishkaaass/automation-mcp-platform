@@ -20,6 +20,7 @@ deploy/postgres/Dockerfile
 docs/ARCHITECTURE.md
 docs/DEPENDENCIES.md
 docs/LEARN-HE.md
+docs/PORTFOLIO.md
 docs/RELEASE-CHECKLIST.md
 docs/SECURITY.md
 docs/SUPPORT-PILOT.md
@@ -31,6 +32,9 @@ evidence/browser/SD-102.png
 evidence/browser/SD-103.png
 evidence/browser/browser-walkthrough.gif
 evidence/browser/portal-open.png
+examples/business/invoice-review.json
+examples/business/invoice.json
+examples/business/lead.json
 flowops/__init__.py
 flowops/api.py
 flowops/business.py
@@ -69,6 +73,7 @@ scripts/ci_runtime.py
 scripts/lab.py
 scripts/local_access.py
 scripts/mcp_readback.py
+scripts/package_demo.py
 scripts/setup-trivy.sh
 scripts/support_eval.py
 scripts/support_load.py

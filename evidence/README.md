@@ -92,3 +92,10 @@ caf1a19e65dac0cf7132b99df0466f8166a23fafee9612ef534604279e1f3e6a
 ## Customer support development preview (not a release)
 
 Verified hosted run [52736405923](https://github.com/Mishkaaass/automation-mcp-platform/actions/runs/52736405923), head 3d87cfdf63c8ce987da46e6874c789fb6e53b04f: all three jobs green; 55 source tests passed. Actual Chromium/MCP ownership checks and 100 concurrent offline HTTP sessions passed: 100 correct and replay-verified, 0 failed, first reply p50 1227.8 ms, p95 1564.95 ms. The separate support handoff verifier passed real n8n/PostgreSQL delivery and browser-to-worker delivery, denied cross-account access, simulated a pre-delivery outage and an abandoned lease after actual remote commit, and reconciled the same ticket in three attempts. Conflicting replay was denied. The hosted run is revision-specific, with no live model inference or production SLA claim. The original v1.0.0 evidence remains unchanged.
+
+
+### Verified operations baseline
+
+[Hosted run 52738442800](https://github.com/Mishkaaass/automation-mcp-platform/actions/runs/52738442800), head `e18c5ae7d041b4d81159c1c5038a2c5bfb07022b`: all three jobs passed; 59 unit tests and 16/16 curated offline policy cases (zero model replies). 100/100 concurrent offline HTTP clients with verified replay; zero failures; p50 2538.45 ms, p95 2882.06 ms. Real n8n/PostgreSQL handoff, controlled lost acknowledgement recovery, two concurrent workers and eight delivered tickets in eight attempts passed. This remains an offline measured baseline, not AI inference throughput.
+
+The subsequent portfolio candidate adds real model, Redis and business acceptance gates. See [portfolio guide](../docs/PORTFOLIO.md); do not infer results from unrun scripts.

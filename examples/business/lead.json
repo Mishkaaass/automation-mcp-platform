@@ -1,0 +1,10 @@
+{
+  "kind": "lead",
+  "id": "9b3dd351b55d4f77a9a45b1728d361a1",
+  "tenant": "north",
+  "ref": "LEAD-EXAMPLE",
+  "company": "DEMO-COMPANY",
+  "need": "automation",
+  "budget": "large",
+  "timeline": "this_month"
+}

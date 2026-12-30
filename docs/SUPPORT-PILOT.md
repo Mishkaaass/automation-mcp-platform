@@ -132,3 +132,8 @@ Planned progression:
 4. Implemented candidate: curated offline/strict live-model evaluation, metrics, Grafana import template and Prometheus alerts. Actual local model quality and installed monitoring-stack acceptance remain unmeasured. Expand to sales/document workflows only after customer support passes its release gates.
 
 Before public exposure, design and verify authentication, authorization, TLS, CSRF/abuse controls, distributed state, privacy/retention, deployment resource limits, provider deadlines and monitored incident response. Never publish this local pilot as a production-ready SaaS service.
+
+
+## Distributed and business portfolio extension
+
+See [the portfolio guide](PORTFOLIO.md) for the opt-in Redis multi-process reference, lead qualification, fixed-format invoice validation, strict hosted model acceptance and actual browser recordings. The ordinary support workshop and its local ticket outbox remain supported separately. The new candidate has not replaced the historical v1.0.0 release.

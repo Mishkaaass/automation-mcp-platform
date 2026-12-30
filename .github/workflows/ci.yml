@@ -80,6 +80,8 @@ jobs:
         run: bash scripts/ci_redis.sh "$RUNNER_TEMP/flowops-support-venv/bin/python" "$RUNNER_TEMP/flowops-release-evidence"
       - name: Verify actual local Ollama inference, quality and concurrent load
         run: bash scripts/ci_live_model.sh "$RUNNER_TEMP/flowops-support-venv/bin/python" "$RUNNER_TEMP/flowops-release-evidence"
+      - name: Package actual portfolio demo and checksummed acceptance evidence
+        run: '"$RUNNER_TEMP/flowops-support-venv/bin/python" -m scripts.package_demo "$RUNNER_TEMP/flowops-release-evidence"'
       - name: Upload scanned-image SBOMs and vulnerability reports
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9

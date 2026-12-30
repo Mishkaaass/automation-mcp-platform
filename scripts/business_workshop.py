@@ -13,7 +13,7 @@ import local_access
 import workshop
 
 sys.path.insert(0,str(lab.ROOT))
-from flowops.business import business_key
+from flowops.business import ADAPTER, business_key
 
 NAME = "FlowOps 03 - Business intake"
 PATH = "flowops-business-intake"
@@ -170,6 +170,8 @@ def verify(tokens, report=None, media=None):
             page.screenshot(path=str(media/"business-approved.png"),full_page=True)
             page.wait_for_timeout(1200)
         context.close()
+        if media:
+            page.video.save_as(str(media/"business-walkthrough.webm"))
         browser.close()
         assert not errors
     persisted=lab.call(endpoint,operator)
@@ -191,6 +193,7 @@ def main():
     p.add_argument("--verify",action="store_true")
     p.add_argument("--report",type=Path)
     p.add_argument("--media",type=Path)
+    p.add_argument("--input",type=Path,help="Submit a synthetic event JSON file; then inspect the local business inbox")
     a=p.parse_args()
     env=lab.docker_env()
     tokens=lab.config()
@@ -199,7 +202,8 @@ def main():
         if a.verify:
             verify(tokens,a.report,a.media)
             return
-        for event in fixtures():
+        events = fixtures() if a.input is None else [ADAPTER.validate_json(a.input.read_bytes()).model_dump()]
+        for event in events:
             row=submit(tokens,event)
             print(row["kind"],row["ref"],row["state"])
         print("Open http://127.0.0.1:18086/business and use the local operator token from the lab.")
