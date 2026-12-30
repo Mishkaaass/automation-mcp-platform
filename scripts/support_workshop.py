@@ -17,7 +17,7 @@ import workshop
 sys.path.insert(0, str(lab.ROOT))
 from flowops.support import PORT, OllamaSelector, SupportService, factory
 from flowops.support_orders import ACCOUNTS, DemoOrders
-from flowops.support_tickets import (DeliveryError, N8nDelivery, OutboxWorker,
+from flowops.support_tickets import (DeliveryError, N8nDelivery, OutboxWorker, OutboxPool,
                                     TicketOutbox, WEBHOOK, receipt, scoped_key)
 
 NAME = "FlowOps 02 - Customer support"
@@ -177,6 +177,44 @@ def verify_browser_handoff(delivery, path, operator):
             lab.require(not thread.is_alive(), "Support browser server did not stop")
 
 
+def verify_parallel_delivery(delivery, path, operator):
+    import threading
+
+    outbox = TicketOutbox(path)
+    events = []
+    for index in range(8):
+        category = ("delivery", "returns", "warranty", "general")[index % 4]
+        ticket = outbox.create("north-a", f"parallel-{index:03d}", category)
+        events.append({"id": ticket["id"], "account": "north-a", "category": category})
+    barrier = threading.Barrier(2, timeout=12)
+    lock = threading.Lock()
+    calls = 0
+
+    def observed_delivery(event):
+        nonlocal calls
+        with lock:
+            calls += 1
+            first_pair = calls <= 2
+        # Both worker threads must independently claim a ticket before
+        # either of the first two is forwarded to the actual n8n service.
+        if first_pair:
+            barrier.wait()
+        return delivery(event)
+
+    with OutboxPool(outbox, observed_delivery, workers=2) as pool:
+        deadline = time.monotonic() + 45
+        while outbox.stats()["states"].get("delivered", 0) != len(events):
+            lab.require(pool.stats()["alive"] == 2, "Parallel support worker stopped")
+            lab.require(time.monotonic() < deadline, "Parallel support delivery did not complete")
+            time.sleep(.2)
+        assert pool.stats() == {"configured": 2, "alive": 2}
+        for event in events:
+            assert lab.call(lab.API + "/api/support/tickets/" + event["id"], operator) == receipt(event)
+        assert outbox.stats()["states"] == {"delivered": len(events)}
+    return {"workers": 2, "delivered": len(events),
+            "attempts": outbox.stats()["attempts"], "parallel_claim_barrier": "passed"}
+
+
 def verify(tokens, report_path=None):
     import tempfile
     from fastapi.testclient import TestClient
@@ -260,11 +298,13 @@ def verify(tokens, report_path=None):
             assert final["ticket"]["state"] == "delivered"
             assert final["ticket"]["queue"] == "logistics"
         verify_browser_handoff(delivery, Path(tmp) / "browser-outbox.sqlite", op)
+        parallel = verify_parallel_delivery(delivery, Path(tmp) / "parallel-outbox.sqlite", op)
         report = {"support_workflow": "passed", "real_n8n_webhook": "passed",
                   "browser_to_worker_to_n8n_to_postgresql": "passed",
                   "postgresql_receipt": "passed", "cross_account_denial": "passed",
                   "pre_delivery_failure": "passed", "lost_ack_restart_reconciliation": "passed",
                   "conflicting_replay_denied": "passed", "delivery_attempts": 3,
+                  "parallel_delivery": parallel,
                   "scope": "Synthetic event; controlled outage and abandoned lease; actual n8n/PostgreSQL delivery and exact replay"}
         if report_path:
             report_path.write_text(json.dumps(report, indent=2) + "\n")
@@ -277,6 +317,8 @@ def main():
     parser.add_argument("--model", help="Optional installed local Ollama model")
     parser.add_argument("--verify", action="store_true", help="Run disposable real workflow acceptance and exit")
     parser.add_argument("--report", type=Path)
+    parser.add_argument("--workers", type=int, choices=range(1, 5), default=2,
+                        help="Bounded local delivery workers (1-4, default 2)")
     args = parser.parse_args()
     env = lab.docker_env()
     tokens = lab.config()
@@ -295,8 +337,9 @@ def main():
         for scope, code in orders.codes.items():
             print(f"{ACCOUNTS[scope].label}: {code}", flush=True)
         print(f"Support storefront: http://127.0.0.1:{PORT}/ (local synthetic accounts only)", flush=True)
-        with OutboxWorker(outbox, delivery):
-            uvicorn.run(factory(SupportService(selector, orders=orders, tickets=outbox)),
+        with OutboxPool(outbox, delivery, workers=args.workers) as pool:
+            uvicorn.run(factory(SupportService(selector, orders=orders, tickets=outbox),
+                                worker_status=pool.stats),
                         host="127.0.0.1", port=PORT, limit_concurrency=128,
                         timeout_keep_alive=5, access_log=False, proxy_headers=False)
 

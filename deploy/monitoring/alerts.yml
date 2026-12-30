@@ -1,0 +1,27 @@
+groups:
+  - name: flowops-support
+    rules:
+      - alert: FlowOpsSupportUnavailable
+        expr: up{job="flowops-support"} == 0
+        for: 30s
+        labels: {severity: warning}
+        annotations:
+          summary: Local support scrape is unavailable
+      - alert: FlowOpsSupportNeedsReview
+        expr: flowops_support_outbox_tickets{state="needs_review"} > 0
+        for: 15s
+        labels: {severity: warning}
+        annotations:
+          summary: A synthetic ticket requires operator review
+      - alert: FlowOpsSupportWorkerDegraded
+        expr: flowops_support_workers{state="configured"} - ignoring(state) flowops_support_workers{state="alive"} > 0
+        for: 15s
+        labels: {severity: warning}
+        annotations:
+          summary: Fewer delivery workers are running than configured
+      - alert: FlowOpsSupportChatSlow
+        expr: histogram_quantile(0.95, sum by (le) (rate(flowops_support_http_duration_seconds_bucket{route="chat"}[5m]))) > 3
+        for: 2m
+        labels: {severity: warning}
+        annotations:
+          summary: Observed chat p95 exceeds the illustrative 3 second target

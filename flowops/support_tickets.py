@@ -5,7 +5,7 @@ The local gateway is trusted; the receiver has its own dedicated capability.
 """
 from __future__ import annotations
 
-from contextlib import contextmanager
+from contextlib import contextmanager, ExitStack
 import hashlib
 import hmac
 import json
@@ -166,6 +166,12 @@ class TicketOutbox:
                             (account, ticket_id)).fetchone()
             return self.public(row) if row is not None else None
 
+    def stats(self):
+        with self.tx() as c:
+            rows = c.execute("SELECT state,COUNT(*) AS n,COALESCE(SUM(attempts),0) AS attempts FROM support_outbox GROUP BY state").fetchall()
+            return {"states": {row["state"]: row["n"] for row in rows},
+                    "attempts": sum(row["attempts"] for row in rows)}
+
     def claim(self):
         with self.tx() as c:
             now = self.clock()
@@ -237,3 +243,31 @@ class OutboxWorker:
         self.thread.join(timeout=15)
         if self.thread.is_alive() or self.failure is not None:
             raise RuntimeError("Support worker did not shut down cleanly")
+
+
+class OutboxPool:
+    """Bounded same-host worker threads sharing one durable outbox."""
+    def __init__(self, outbox, deliver, *, workers=2):
+        if not 1 <= workers <= 4:
+            raise ValueError("Worker count must be 1-4")
+        self.workers = [OutboxWorker(outbox, deliver) for _ in range(workers)]
+        self.stack = ExitStack()
+
+    def stats(self):
+        return {"configured": len(self.workers),
+                "alive": sum(worker.thread.is_alive() and worker.failure is None
+                             for worker in self.workers)}
+
+    def __enter__(self):
+        try:
+            for worker in self.workers:
+                self.stack.enter_context(worker)
+        except BaseException:
+            self.stack.close()
+            raise
+        return self
+
+    def __exit__(self, *exc):
+        for worker in self.workers:
+            worker.stop.set()
+        return self.stack.__exit__(*exc)

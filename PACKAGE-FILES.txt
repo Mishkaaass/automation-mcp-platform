@@ -9,6 +9,9 @@ START-HERE.txt
 compose.yaml
 deploy/01-app.sh
 deploy/ci-owner.compose.yaml
+deploy/monitoring/alerts.yml
+deploy/monitoring/grafana-dashboard.json
+deploy/monitoring/prometheus.yml
 deploy/n8n/Dockerfile
 deploy/n8n/domutils-package-lock.json
 deploy/n8n/parse5-package-lock.json
@@ -37,6 +40,7 @@ flowops/static/index.html
 flowops/static/style.css
 flowops/store.py
 flowops/support.py
+flowops/support_observability.py
 flowops/support_order_mcp.py
 flowops/support_orders.py
 flowops/support_static/app.js
@@ -57,6 +61,7 @@ scripts/lab.py
 scripts/local_access.py
 scripts/mcp_readback.py
 scripts/setup-trivy.sh
+scripts/support_eval.py
 scripts/support_load.py
 scripts/support_workshop.py
 scripts/verify_browser.py
@@ -67,6 +72,7 @@ tests/test_configuration.py
 tests/test_flowops.py
 tests/test_local_access.py
 tests/test_support.py
+tests/test_support_operations.py
 tests/test_support_orders.py
 tests/test_support_tickets.py
 tests/test_workshop.py

@@ -95,15 +95,40 @@ The probe uses only loopback, creates separate sessions, releases concurrent cli
 
 Model tests inject controlled providers and mock the local HTTP adapter; they do not establish model quality or hardware throughput. Record actual model name, host, sample size, mode counts, timings and test revision before publishing any measured result. No business savings, 100-user model capacity, or production SLA is claimed. A real deployment should measure correct/grounded answer rate, handoff rate, customer satisfaction, support workload, response latency, capacity and cost.
 
+## Operations, worker concurrency and model evaluation
+
+The full support workshop defaults to two local delivery threads. Use the existing launcher with --workers 1 through --workers 4 to choose a bounded worker count. All workers share the same transactional local outbox, and fenced leases prevent a stale worker from acknowledging a newer claim. The acceptance gate exercises two workers with a synchronization barrier and eight synthetic tickets through the actual n8n/PostgreSQL receiver. These are same-host workers, not a distributed cluster or shared multi-process chat session store.
+
+The loopback storefront exposes aggregate Prometheus text at http://127.0.0.1:18087/metrics. HTTP request counters use only fixed route names and status classes; histograms use fixed duration buckets. No question, account, token, ticket ID or arbitrary request path is a metric label. In full-workshop mode, outbox states, total retained attempts and live/configured worker counts are also exported. Inference and fallback counts are separate. The outbox attempts metric is a gauge over retained rows, not a process counter.
+
+Optional monitoring on a trusted local host: if Prometheus is already installed, from the repository root start it with:
+
+    prometheus --config.file=deploy/monitoring/prometheus.yml --web.listen-address=127.0.0.1:9090
+
+Use a separately installed local Grafana configured to bind loopback, add the Prometheus data source http://127.0.0.1:9090, and import deploy/monitoring/grafana-dashboard.json using that data source. Alert rules cover scrape availability, needs_review, worker health and illustrative p95. No external alert delivery is configured. These configuration files do not install the monitoring servers, change the three scanned container images or expose ports. Hosted CI validates the actual metrics endpoint and worker behavior; native Prometheus/Grafana execution requires the operator's installed tools and is not claimed by that gate.
+
+Run the curated question regression in the native Python environment:
+
+    python -m scripts.support_eval
+    python -m scripts.support_eval --model qwen3.5:4b --report local-model-eval.json
+
+The model tag must already be installed and the local Ollama server running. Positive policy cases require the expected evidence IDs and actual model response mode; fallback does not count as model success. The test also checks abstention on private or unknown questions and containment of untrusted output. It is a small synthetic regression set, not proof of general AI accuracy or comprehensive prompt-injection resistance. A live model run is never silently substituted with the offline baseline.
+
+With a model-enabled server, a strict two-client HTTP probe is also available:
+
+    python scripts/support_load.py --users 2 --require-model
+
+A larger probe without --require-model measures the combined model/fallback service, not model throughput. A strict 100-client model run is not expected to pass the current two-slot inference design.
+
 ## Trust boundaries and next steps
 
-This pilot is single-process, loopback-only and intentionally in-memory. Optional MCP order lookup uses synthetic accounts and per-process access codes, not production authentication; the native pilot has no TLS, shared durable sessions, distributed rate limits, streaming, real external ticket creation or external CRM. The optional full-stack support workshop uses a separate synthetic n8n workflow and durable local SQLite outbox, not distributed sessions or workers. The local host is trusted; a person with shell access can run the fixture MCP server directly. Neither the fixture codes nor the scope environment variable is a cross-host security boundary. The local Ollama request has an 8-second socket timeout, not a guaranteed end-to-end deadline. Inference fallback is intentionally immediate when model slots are full; it is not a durable job queue. Browser session tokens are in page memory only. Do not enter real customer information. The pilot sends the question and selected public policy candidates to the operator-configured local Ollama server when inference is used.
+This pilot is single-process, loopback-only and intentionally in-memory. Optional MCP order lookup uses synthetic accounts and per-process access codes, not production authentication; the native pilot has no TLS, shared durable sessions, distributed rate limits, streaming, real external ticket creation or external CRM. The optional full-stack support workshop uses a separate synthetic n8n workflow and durable local SQLite outbox, with bounded same-host worker threads, not distributed sessions or multi-host workers. The local host is trusted; a person with shell access can run the fixture MCP server directly. Neither the fixture codes nor the scope environment variable is a cross-host security boundary. The local Ollama request has an 8-second socket timeout, not a guaranteed end-to-end deadline. Inference fallback is intentionally immediate when model slots are full; it is not a durable job queue. Browser session tokens are in page memory only. Do not enter real customer information. The pilot sends the question and selected public policy candidates to the operator-configured local Ollama server when inference is used.
 
 Planned progression:
 
 1. Implemented in this candidate: synthetic order/customer domain with demo login, tenant and order ownership checks, and read-only MCP. Real integration results are revision-specific.
 2. Implemented in this candidate: separate authenticated n8n escalation workflow, local transactional outbox, PostgreSQL idempotent synthetic inbox and lease-based replay reconciliation. Actual external CRM and human notifications remain planned.
-3. Add PostgreSQL session/event persistence, distributed rate limiting and bounded asynchronous workers; validate concurrency, restart recovery and cross-tenant isolation.
-4. Add a curated evaluation set, injection/abuse drills, real browser acceptance, telemetry and measured load evidence. Expand to sales/document workflows only after customer support passes its release gates.
+3. Implemented candidate: bounded same-host workers and aggregate metrics. PostgreSQL-backed chat sessions, distributed rate limiting and multi-host orchestration remain planned.
+4. Implemented candidate: curated offline/strict live-model evaluation, metrics, Grafana import template and Prometheus alerts. Actual local model quality and installed monitoring-stack acceptance remain unmeasured. Expand to sales/document workflows only after customer support passes its release gates.
 
 Before public exposure, design and verify authentication, authorization, TLS, CSRF/abuse controls, distributed state, privacy/retention, deployment resource limits, provider deadlines and monitored incident response. Never publish this local pilot as a production-ready SaaS service.

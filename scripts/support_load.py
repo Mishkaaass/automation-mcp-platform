@@ -33,8 +33,12 @@ def call(path, *, post=False, body=None, token=None):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--users", type=int, default=20, choices=range(1, 101), metavar="1..100")
+    parser.add_argument("--require-model", action="store_true",
+                        help="Fail if any reply did not come from actual configured model inference")
     args = parser.parse_args()
     before = call("/api/status")
+    if args.require_model and before["configured_mode"] != "ollama":
+        raise SystemExit("Model-required probe refuses offline mode")
     if before["active_sessions"] + args.users > 256:
         raise SystemExit("Not enough session capacity; use a fresh disposable pilot process.")
     # Create isolated sessions before timing chat. Never print bearer tokens.
@@ -53,6 +57,8 @@ def main():
             elapsed = (time.perf_counter() - start) * 1000
             replay = call("/api/chat", post=True, body=payload, token=token)
             valid = expected in {source["id"] for source in answer["sources"]} and replay == answer
+            if args.require_model:
+                valid = valid and answer["mode"] == "ollama"
             return {"ok": valid, "ms": elapsed, "mode": answer["mode"]}
         except (OSError, HTTPError, ValueError, KeyError) as error:
             return {"ok": False, "ms": (time.perf_counter() - start) * 1000,
@@ -65,7 +71,8 @@ def main():
     for row in rows:
         modes[row["mode"]] = modes.get(row["mode"], 0) + 1
     report = {
-        "configured_mode": before["configured_mode"], "concurrent_clients": args.users,
+        "configured_mode": before["configured_mode"], "require_model": args.require_model,
+        "concurrent_clients": args.users,
         "successful_and_replay_verified": len(latencies), "failed": args.users - len(latencies),
         "error_rate_pct": round(100 * (args.users - len(latencies)) / args.users, 2),
         "successful_first_reply_p50_ms": round(statistics.median(latencies), 2) if latencies else None,

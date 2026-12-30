@@ -1,5 +1,7 @@
 """Hosted/native acceptance: actual stdio MCP, Chromium and concurrent HTTP."""
 import argparse
+import http.client
+import re
 import json
 from pathlib import Path
 import subprocess
@@ -96,6 +98,21 @@ def main():
                                    cwd=ROOT, capture_output=True, text=True, timeout=90)
         print(completed.stdout)
         report = json.loads(completed.stdout)
+        connection = http.client.HTTPConnection("127.0.0.1", PORT, timeout=5)
+        try:
+            connection.request("GET", "/metrics")
+            response = connection.getresponse()
+            assert response.status == 200
+            telemetry = response.read(65536).decode()
+        finally:
+            connection.close()
+        match = re.search(r'^flowops_support_http_requests_total\{route="chat",status="2xx"\} ([0-9]+)$',
+                          telemetry, re.M)
+        assert match and int(match.group(1)) >= 200
+        assert 'flowops_support_http_duration_seconds_bucket{route="chat",le="+Inf"}' in telemetry
+        assert "flowops_support_http_inflight 0" in telemetry
+        report["telemetry"] = {"prometheus_exposition": "passed",
+                               "successful_chat_requests": int(match.group(1))}
         if args.report:
             args.report.write_text(json.dumps({"browser": "passed", "real_mcp": "passed",
                                                "http_load": report}, indent=2) + "\n")

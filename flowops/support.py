@@ -16,12 +16,13 @@ from urllib.error import URLError
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request as URLRequest, build_opener
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from flowops.support_orders import ACCOUNTS, DemoOrders, order_question
+from flowops.support_observability import HttpMetrics, ROUTES
 from flowops.support_tickets import OPEN_RE, STATUS_RE, TicketCapacity, TicketConflict, TicketOutbox
 
 
@@ -389,11 +390,12 @@ async def read_json(request: Request) -> dict:
     return value
 
 
-def factory(service: SupportService | None = None) -> FastAPI:
+def factory(service: SupportService | None = None, worker_status=None) -> FastAPI:
     service = service if service is not None else SupportService()
     app = FastAPI(title="FlowOps customer support pilot", docs_url=None, redoc_url=None, openapi_url=None)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
     app.mount("/assets", StaticFiles(directory=STATIC), name="support_assets")
+    telemetry = HttpMetrics()
 
     @app.middleware("http")
     async def browser_boundary(request: Request, call_next):
@@ -408,6 +410,29 @@ def factory(service: SupportService | None = None) -> FastAPI:
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Referrer-Policy"] = "no-referrer"
         return response
+
+    @app.middleware("http")
+    async def observe(request: Request, call_next):
+        route = ROUTES.get(request.url.path) if request.method == "POST" else None
+        if route is None:
+            return await call_next(request)
+        started = time.perf_counter()
+        status = 500
+        telemetry.begin()
+        try:
+            response = await call_next(request)
+            status = response.status_code
+            return response
+        finally:
+            telemetry.finish(route, status, time.perf_counter() - started)
+
+    @app.get("/metrics")
+    async def metrics_text():
+        outbox = await run_in_threadpool(service.tickets.stats) if service.tickets else None
+        workers = worker_status() if worker_status else None
+        return Response(telemetry.render(service.metrics(), outbox, workers),
+                        media_type="text/plain; version=0.0.4; charset=utf-8",
+                        headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})
 
     @app.get("/")
     async def site():
