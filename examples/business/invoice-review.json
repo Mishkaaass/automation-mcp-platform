@@ -1,0 +1,7 @@
+{
+  "kind": "invoice",
+  "id": "9b3dd351b55d4f77a9a45b1728d361a3",
+  "tenant": "north",
+  "ref": "INV-REVIEW",
+  "document": "Vendor: VENDOR-ALPHA\nInvoice: INV-REVIEW\nCurrency: USD\nSubtotal: 125.00\nTax: 25.00\nTotal: 155.00"
+}

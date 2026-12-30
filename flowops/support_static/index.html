@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Northstar Shop | FlowOps Support Lab</title>
+  <link rel="stylesheet" href="/assets/style.css">
+  <script src="/assets/app.js" defer></script>
+</head>
+<body>
+<header><div class="brand">NORTHSTAR <span>SHOP</span></div><span class="tag">FICTIONAL STOREFRONT / ENGINEERING DEMO</span></header>
+<main>
+  <section class="intro">
+    <p class="eyebrow">CUSTOMER EXPERIENCE · FLOWOPS</p>
+    <h1>Good support.<br>Grounded in facts.</h1>
+    <p>Explore a fictional online shop. Ask about shipping, returns, refunds and warranty. Policy answers cite published information; signed-in demo customers can also look up their own synthetic orders.</p>
+    <div class="features"><article><h2>Shipping</h2><p>Standard and express delivery.</p></article><article><h2>Returns</h2><p>Eligibility and refund timing.</p></article><article><h2>Warranty</h2><p>Defects and exclusions.</p></article></div>
+    <p class="notice">Local demonstration. Do not enter personal information, real order numbers or payment details. No real orders or support tickets are processed.</p>
+  </section>
+  <section class="chat" aria-label="Customer support">
+    <div class="chat-head"><div><p class="eyebrow">SUPPORT ASSISTANT</p><h2>How can we help?</h2></div><button id="reset" type="button" class="secondary">New chat</button></div>
+    <div id="service" class="status" role="status">Connecting...</div>
+    <form id="demo-login" hidden>
+      <label for="demo-code">Demo account access code (shown in the local server terminal)</label>
+      <div class="input-row"><input id="demo-code" type="password" maxlength="43" required autocomplete="off"><button id="login" type="submit">Sign in</button></div>
+    </form>
+    <p id="account-status" class="status">Guest session</p>
+    <div id="messages" class="messages" role="log" aria-live="polite"><div class="bubble assistant">Welcome! Ask me a question about our published shop policies.</div></div>
+    <div class="suggestions" aria-label="Example questions">
+      <button type="button" data-question="How long does express shipping take?">Express delivery</button>
+      <button type="button" data-question="What is the returns policy?">Returns policy</button>
+      <button type="button" data-question="What does the warranty cover?">Warranty</button>
+      <button type="button" id="track-demo" data-question="" hidden>Track my demo order</button>
+    </div>
+    <form id="chat-form"><label for="question">Your question</label><div class="input-row"><input id="question" maxlength="1000" required placeholder="Ask about a shop policy..." autocomplete="off"><button id="send" type="submit">Send</button></div></form>
+    <section id="ticket-actions" hidden aria-label="Request human support">
+      <label for="ticket-category">Need a human? Choose a synthetic support category.</label>
+      <div class="input-row"><select id="ticket-category"><option value="general">General support</option><option value="delivery">Delivery issue</option><option value="returns">Returns issue</option><option value="warranty">Warranty issue</option></select><button id="open-ticket" type="button">Open ticket</button></div>
+      <p id="ticket-info" class="status" role="status"></p>
+      <button id="ticket-status" class="secondary" type="button" hidden>Check ticket status</button>
+    </section>
+    <p id="error" role="alert" class="error"></p>
+    <details><summary>Local engineering metrics</summary><pre id="metrics">No metrics yet.</pre></details>
+  </section>
+</main>
+<footer>FlowOps · Support pilot · Synthetic policies, real HTTP and session controls</footer>
+</body>
+</html>

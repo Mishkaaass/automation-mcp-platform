@@ -6,6 +6,10 @@ The resolver used a clean logical pip plan (`--dry-run --ignore-installed`, whee
 
 All three upstream image references are digest-pinned. The Python digest is from the successful operator build; the n8n digest is resolved from the exact running, checkout-owned service, not from the current mutable tag. CI scans the image IDs it actually launches, emits CycloneDX SBOMs and full vulnerability JSON reports and requires all-critical/fixable-high gates. Reports are tied to the candidate commit and image IDs, not a claim of signed provenance. Unfixable high findings require review. No public stable release is authorized on failing or unreviewed checks.
 
+## Support acceptance environment
+
+The hosted CI lock covers the host browser tooling, not the application or MCP server. Customer-support acceptance runs in its own temporary Python 3.14 virtual environment using both existing, disjoint runtime and CI locks in one hash-checked installation. It runs `pip check` and imports FastAPI, Uvicorn, the MCP SDK and Playwright before the original integration stack is built. The source lock remains separate (it pins a different httpx version). No package version, hash, image input or scan threshold changes are required for this environment correction.
+
 ## Security remediation
 
 The initial hosted scan blocked Starlette 0.50.0 (CVE-2026-48818 and CVE-2026-54283). The replacement candidate pins FastAPI 0.168.5 and Starlette 1.11.2, addressing those advisories and the later GHSA-f56c-v883-vx8r and GHSA-g2cf-gvmv-xqv6. The source and runtime locks are re-resolved with unchanged package versions constrained; new wheel hashes come from official PyPI metadata. The existing critical/fixable-high gates are unchanged. The subsequent hardened image scanning and full integration acceptance passed at the tested PR revision; see the evidence ledger.
@@ -19,3 +23,12 @@ The n8n 3.7.6 derivative retains the vendor entrypoint and non-root user, pins A
 Diagnostic evidence: hardened core passed critical/fixable-HIGH gates in run 52097342843; hardened n8n passed the same gates in run 52097730458. PostgreSQL passed the diagnostic startup/SQL/non-root checks but its scan still reported the prior Go binary in a superseded layer. The single-rootfs PostgreSQL derivative and combined runtime subsequently passed in [run 52102753683](https://github.com/Mishkaaass/automation-mcp-platform/actions/runs/52102753683). The same scan thresholds remain in force. See the [evidence ledger](../evidence/README.md) and [residual-risk review](SECURITY.md#hosted-scan-results-and-residual-risk) for the tested revision, full reports and remaining findings. Final release evidence must correspond to the final checked revision.
 
 The published [v1.0.0](https://github.com/Mishkaaass/automation-mcp-platform/releases/tag/v1.0.0) was verified on final main commit `7658f956bbd7b70665070f971e7d19608a865655` in [run 52107530829](https://github.com/Mishkaaass/automation-mcp-platform/actions/runs/52107530829). The complete final reports matched the reviewed PR findings and are retained as the release verification archive. The existing risk limitations and dependency review requirements apply to future builds.
+
+
+## Optional portfolio acceptance inputs
+
+The Redis client is pinned separately in `locks/redis/requirements.txt` from its official PyPI wheel. The hosted integration gate scans the digest-pinned disposable Redis image under the same critical/fixable-high thresholds as the existing runtime. Actual model acceptance verifies the official Ollama Linux archive SHA-256 and records the selected local model's full digest after checking the reviewed prefix. Neither service changes the original compose images or the original lock files. See [portfolio guide](PORTFOLIO.md) for exact source links, scope and verification. No external API key is required.
+
+### Redis package security remediation
+
+Hosted run 52746819065 identified nine fixable HIGH findings in the Alpine 3.22 BusyBox family (`busybox`, `busybox-binsh`, `ssl_client`), each at `1.37.0-r20`. The official Alpine x86_64 packages at `1.37.0-r24` address the reported fixed-version thresholds. The derived image pins all three versions, verifies the installed package inventory, runs the existing CRITICAL and fixable-HIGH scan gates against the actual final image, exports an SBOM and runs non-root. It does not ignore any finding. Sources: https://pkgs.alpinelinux.org/package/v3.22/main/x86_64/busybox ; https://pkgs.alpinelinux.org/package/v3.22/main/x86_64/busybox-binsh ; https://pkgs.alpinelinux.org/package/v3.22/main/x86_64/ssl_client . A fresh hosted result remains required.

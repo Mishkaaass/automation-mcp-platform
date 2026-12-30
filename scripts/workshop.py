@@ -158,14 +158,14 @@ def inventory(env, kind, workflow_id):
     return rows
 
 
-def existing_workflow(rows, wanted):
+def existing_workflow(rows, wanted, *, name=NAME, path=PATH):
     for row in rows:
-        if row['id'] != wanted['id'] and (PATH in row.get('paths', []) or row.get('name') == NAME):
+        if row['id'] != wanted['id'] and (path in row.get('paths', []) or row.get('name') == name):
             raise RuntimeError('A user workflow already uses the lab path/name. Refusing to overwrite or publish it.')
     row = next((r for r in rows if r['id'] == wanted['id']), None)
     if row is None:
         return False
-    require(row.get('name') == NAME, 'Managed workflow ID collision')
+    require(row.get('name') == name, 'Managed workflow ID collision')
     definition = row.get('definition') or {}
     # Ignore generated workflow metadata; compare the executable graph itself.
     actual_nodes = definition.get('nodes') or []

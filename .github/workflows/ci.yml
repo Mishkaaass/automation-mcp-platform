@@ -22,8 +22,11 @@ jobs:
         with: {python-version: '3.14'}
       - run: "python -m pip install --only-binary=:all: --require-hashes -r locks/source/requirements.txt"
       - run: python -m pip check
+      - run: python -m compileall -q flowops scripts tests && node --check flowops/static/app.js && node --check flowops/support_static/app.js && node --check flowops/static/business.js && node --check deploy/n8n/patch-n8n.cjs
+      - run: bash -n scripts/ci_redis.sh scripts/ci_live_model.sh
       - run: python -m unittest discover -s tests -v
-      - run: python -m compileall -q flowops scripts tests && node --check flowops/static/app.js && node --check deploy/n8n/patch-n8n.cjs
+      - name: Curated offline customer-support quality regression
+        run: python -m scripts.support_eval
       - name: Verify tracked source allowlist
         run: diff -u <(LC_ALL=C sort PACKAGE-FILES.txt) <(git ls-files | LC_ALL=C sort)
   security:
@@ -43,6 +46,7 @@ jobs:
       - run: bash scripts/setup-trivy.sh
       - run: trivy fs --scanners secret --skip-dirs .git --exit-code 1 .
       - run: trivy config --severity HIGH,CRITICAL --exit-code 1 Dockerfile
+      - run: trivy config --severity HIGH,CRITICAL --exit-code 1 deploy/redis/Dockerfile
       - run: trivy fs --scanners vuln --severity CRITICAL --exit-code 1 .
       - run: trivy fs --scanners vuln --severity HIGH --ignore-unfixed --exit-code 1 .
   integration:
@@ -58,10 +62,49 @@ jobs:
       - run: bash scripts/setup-trivy.sh
       - run: "python -m pip install --only-binary=:all: --require-hashes -r locks/ci/requirements.txt"
       - run: python -m pip check
+      - name: Prepare isolated customer support acceptance environment
+        run: |
+          python -m venv "$RUNNER_TEMP/flowops-support-venv"
+          "$RUNNER_TEMP/flowops-support-venv/bin/python" -m pip install --only-binary=:all: --require-hashes -r locks/runtime/requirements.txt -r locks/ci/requirements.txt -r locks/redis/requirements.txt
+          "$RUNNER_TEMP/flowops-support-venv/bin/python" -m pip check
+          "$RUNNER_TEMP/flowops-support-venv/bin/python" -c "import fastapi, uvicorn, mcp, redis; from playwright.sync_api import sync_playwright; from flowops.support import factory; factory()"
+      - name: Install and preflight portfolio video tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends ffmpeg
+          ffmpeg -version
+          ffprobe -version
+          probe="$(mktemp -d "$RUNNER_TEMP/flowops-media-probe.XXXXXXXX")"
+          trap 'rm -rf -- "$probe"' EXIT
+          mkdir "$probe/media"
+          for clip in support-walkthrough support-handoff business-walkthrough; do
+            ffmpeg -nostdin -hide_banner -loglevel error -f lavfi -i color=c=black:s=1280x900:r=25 -t 0.2 -c:v libvpx -threads 2 "$probe/media/$clip.webm"
+          done
+          for report in support-acceptance support-handoff business-acceptance distributed-support live-model-acceptance; do
+            printf '{"synthetic_preflight_only":true}\n' > "$probe/$report.json"
+          done
+          "$RUNNER_TEMP/flowops-support-venv/bin/python" -m scripts.package_demo "$probe"
+          ffprobe -v error -show_entries stream=codec_name,width,height -show_entries format=duration "$probe/media/portfolio-demo.mp4"
+          ffmpeg -nostdin -v error -xerror -i "$probe/media/portfolio-demo.mp4" -f null -
+          (cd "$probe" && sha256sum -c SHA256SUMS)
       - run: python -m playwright install --with-deps chromium
       - run: python scripts/ci_runtime.py
       - run: python scripts/browser_workshop.py --run --non-interactive
       - run: python scripts/local_access.py --browser
+      - name: Verify customer support MCP, Chromium and 100-client HTTP load
+        run: '"$RUNNER_TEMP/flowops-support-venv/bin/python" -m scripts.verify_support --report "$RUNNER_TEMP/flowops-release-evidence/support-acceptance.json" --media "$RUNNER_TEMP/flowops-release-evidence/media"'
+      - name: Verify durable support handoff through real n8n and PostgreSQL
+        run: '"$RUNNER_TEMP/flowops-support-venv/bin/python" scripts/support_workshop.py --verify --report "$RUNNER_TEMP/flowops-release-evidence/support-handoff.json" --media "$RUNNER_TEMP/flowops-release-evidence/media"'
+      - name: Verify lead routing, invoice review and record actual browser demo
+        id: business_acceptance
+        run: '"$RUNNER_TEMP/flowops-support-venv/bin/python" scripts/business_workshop.py --verify --report "$RUNNER_TEMP/flowops-release-evidence/business-acceptance.json" --media "$RUNNER_TEMP/flowops-release-evidence/media"'
+      - name: Verify real Redis and two gateway replicas
+        run: bash scripts/ci_redis.sh "$RUNNER_TEMP/flowops-support-venv/bin/python" "$RUNNER_TEMP/flowops-release-evidence"
+      - name: Verify actual local Ollama inference, quality and concurrent load
+        if: ${{ !cancelled() && steps.business_acceptance.outcome == 'success' }}
+        run: bash scripts/ci_live_model.sh "$RUNNER_TEMP/flowops-support-venv/bin/python" "$RUNNER_TEMP/flowops-release-evidence"
+      - name: Package actual portfolio demo and checksummed acceptance evidence
+        run: '"$RUNNER_TEMP/flowops-support-venv/bin/python" -m scripts.package_demo "$RUNNER_TEMP/flowops-release-evidence"'
       - name: Upload scanned-image SBOMs and vulnerability reports
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
