@@ -30,9 +30,12 @@ def browser_acceptance(orders):
 
         def ask(question, text):
             expect(page.locator("#send")).to_be_enabled()
+            replies = page.locator(".bubble.assistant")
+            previous_count = replies.count()
             page.locator("#question").fill(question)
             page.locator("#send").click()
-            expect(page.locator(".bubble.assistant").last).to_contain_text(text, timeout=20000)
+            expect(replies).to_have_count(previous_count + 1, timeout=20000)
+            expect(replies.last).to_contain_text(text, timeout=20000)
 
         ask("Track order NS-1001", "Sign in to a demo account")
         expect(page.locator("#login")).to_be_enabled()
@@ -41,8 +44,11 @@ def browser_acceptance(orders):
         expect(page.locator("#account-status")).to_have_text("Signed in: North / Alice")
         expect(page.locator("#track-demo")).to_be_visible()
         expect(page.locator("#track-demo")).to_be_enabled()
+        replies = page.locator(".bubble.assistant")
+        previous_count = replies.count()
         page.locator("#track-demo").click()
-        expect(page.locator(".bubble.assistant").last).to_contain_text("NS-1001: dispatched", timeout=20000)
+        expect(replies).to_have_count(previous_count + 1, timeout=20000)
+        expect(replies.last).to_contain_text("NS-1001: dispatched", timeout=20000)
         ask("Track order NS-1002", "No order was found")
         ask("Track order NS-2001", "No order was found")
         expect(page.locator("#reset")).to_be_enabled()

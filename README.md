@@ -42,7 +42,7 @@ Run it separately from the incident workshop using the existing native Python en
 python -m flowops.support
 ```
 
-Open http://127.0.0.1:18087/. The default is an offline knowledge-base baseline; it is not a model. To enable a real locally installed Ollama model, use `python -m flowops.support --model <installed-model-tag>`. Model inference, hardware throughput and production deployment are not yet accepted. The [support pilot guide](docs/SUPPORT-PILOT.md) explains the business problem, limits, tests, and 1–100-client HTTP load probe. With the locked CI/integration environment, `python -m flowops.support --orders` also enables real read-only MCP order status, using scoped synthetic accounts. The hosted integration candidate now includes a separate real MCP, Chromium and 100-client offline HTTP acceptance probe. Results must be checked at the tested revision.
+Open http://127.0.0.1:18087/. The default is an offline knowledge-base baseline; it is not a model. To enable a real locally installed Ollama model, use `python -m flowops.support --model <installed-model-tag>`. Model inference, hardware throughput and production deployment are not yet accepted. The [support pilot guide](docs/SUPPORT-PILOT.md) explains the business problem, limits, tests, and 1–100-client HTTP load probe. With a fresh environment installed from both the runtime and CI locks as described in the support guide, `python -m flowops.support --orders` also enables real read-only MCP order status, using scoped synthetic accounts. The hosted integration candidate now includes a separate real MCP, Chromium and 100-client offline HTTP acceptance probe. Results must be checked at the tested revision.
 
 ## See the workflow
 

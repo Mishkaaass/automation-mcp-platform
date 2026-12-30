@@ -6,6 +6,10 @@ The resolver used a clean logical pip plan (`--dry-run --ignore-installed`, whee
 
 All three upstream image references are digest-pinned. The Python digest is from the successful operator build; the n8n digest is resolved from the exact running, checkout-owned service, not from the current mutable tag. CI scans the image IDs it actually launches, emits CycloneDX SBOMs and full vulnerability JSON reports and requires all-critical/fixable-high gates. Reports are tied to the candidate commit and image IDs, not a claim of signed provenance. Unfixable high findings require review. No public stable release is authorized on failing or unreviewed checks.
 
+## Support acceptance environment
+
+The hosted CI lock covers the host browser tooling, not the application or MCP server. Customer-support acceptance runs in its own temporary Python 3.14 virtual environment using both existing, disjoint runtime and CI locks in one hash-checked installation. It runs `pip check` and imports FastAPI, Uvicorn, the MCP SDK and Playwright before the original integration stack is built. The source lock remains separate (it pins a different httpx version). No package version, hash, image input or scan threshold changes are required for this environment correction.
+
 ## Security remediation
 
 The initial hosted scan blocked Starlette 0.50.0 (CVE-2026-48818 and CVE-2026-54283). The replacement candidate pins FastAPI 0.168.5 and Starlette 1.11.2, addressing those advisories and the later GHSA-f56c-v883-vx8r and GHSA-g2cf-gvmv-xqv6. The source and runtime locks are re-resolved with unchanged package versions constrained; new wheel hashes come from official PyPI metadata. The existing critical/fixable-high gates are unchanged. The subsequent hardened image scanning and full integration acceptance passed at the tested PR revision; see the evidence ledger.

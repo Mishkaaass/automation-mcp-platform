@@ -20,21 +20,23 @@ The model name is configurable; no model download is automatic. Do not configure
 
 ## Track a demo order using real MCP
 
-Use the repository's locked Linux CI environment (which includes the official MCP SDK) and install Chromium only if running the browser acceptance:
+Use a fresh CPython 3.14 Linux x86_64 virtual environment combining the existing runtime lock (FastAPI, Uvicorn and the official MCP SDK) and CI lock (Playwright and its dependencies). The CI lock alone does not include the application or MCP server. Do not combine the source and runtime locks; they pin different httpx versions. Install Chromium only if running the browser acceptance:
 
-    python -m pip install --only-binary=:all: --require-hashes -r locks/ci/requirements.txt
-    python -m flowops.support --orders
+    python3.14 -m venv .venv-support
+    .venv-support/bin/python -m pip install --only-binary=:all: --require-hashes -r locks/runtime/requirements.txt -r locks/ci/requirements.txt
+    .venv-support/bin/python -m pip check
+    .venv-support/bin/python -m flowops.support --orders
 
 The server prints three random, process-local access codes to its terminal. Copy one into the demo sign-in field. The codes select fictional accounts; they are not real credentials or production authentication. The UI provides an example order for the signed-in account. Try `Track order NS-1001`, `Track order NS-1002`, and `Track order NS-2001`. Alice in North owns only NS-1001, Ben in North owns NS-1002, Alice in South owns NS-2001. The two Alice accounts intentionally share a customer identifier across tenants.
 
 The HTTP session fixes the account scope at sign-in. The gateway checks both tenant and customer, then discovers and calls the real MCP `get_order_status` tool over stdio. The MCP server independently checks ownership using a scope fixed by the trusted parent process, not a tool argument or a model-generated value. Missing and foreign orders produce identical denial responses. The only tool is read-only; no refunds, cancellations, arbitrary identity or shell calls. Order queries use an explicit deterministic route and are not sent to the LLM. Two simultaneous order calls are admitted; overflow gets an explicit busy response.
 
-Run the controlled unit tests in the normal source suite. For actual protocol, browser and 100-client HTTP acceptance in the locked CI environment:
+Run the controlled unit tests in the normal source suite. For actual protocol, browser and 100-client HTTP acceptance in the combined locked environment above:
 
-    python -m playwright install chromium
-    python -m scripts.verify_support
+    .venv-support/bin/python -m playwright install chromium
+    .venv-support/bin/python -m scripts.verify_support
 
-The verifier owns a temporary loopback service on port 18087. Stop any manually started pilot first. It tests direct MCP access (including same-tenant and cross-tenant denial), browser login/order/reset, and 100 concurrent offline policy requests with replay. It does not download or call an AI model. Run it locally or inspect the CI evidence before claiming results.
+The hosted workflow prepares the same two locks in a separate temporary virtual environment, verifies imports before building the original stack, and runs the verifier with that interpreter. The verifier owns a temporary loopback service on port 18087. Stop any manually started pilot first. It tests direct MCP access (including same-tenant and cross-tenant denial), browser login/order/reset, and 100 concurrent offline policy requests with replay. It does not download or call an AI model. Run it locally or inspect the CI evidence before claiming results.
 
 Stop with Ctrl+C. The pilot binds loopback only, on port 18087, separate from the incident dashboard on 18086. It creates no Docker services and does not change the incident database, workflow or credentials. Restarting it discards all sessions and metrics.
 
