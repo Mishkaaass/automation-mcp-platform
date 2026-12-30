@@ -80,7 +80,7 @@ Real integration acceptance (existing owned running lab, no other local relay):
 
     .venv-support/bin/python scripts/support_workshop.py --verify
 
-The verifier uses a disposable local outbox, checks authorization and cross-account reads, simulates a failure before delivery and an abandoned lease after a real remote commit, then verifies the replayed receipt through the real n8n and PostgreSQL path. No external ticket system or human notification is contacted.
+The verifier uses a disposable local outbox, checks authorization and cross-account reads, simulates a failure before delivery and an abandoned lease after a real remote commit, then verifies the replayed receipt through the real n8n and PostgreSQL path. It also opens a separate ticket from Chromium, waits for the real worker, confirms the PostgreSQL receipt and checks that another tenant cannot view its status. No external ticket system or human notification is contacted.
 
 ## Demonstrate concurrency without claiming an SLA
 

@@ -115,6 +115,34 @@ class TicketContracts(unittest.TestCase):
         status = service.ask(alice, "request-002", "Ticket status "+key)
         self.assertEqual(status["ticket"]["state"], "delivered")
         self.assertEqual(status["ticket"]["queue"], "logistics")
+        restarted = TicketOutbox(self.path, clock=lambda: self.now[0])
+        self.assertEqual(restarted.create("north-a", "request-001", "delivery")["id"], key)
+        self.assertEqual(restarted.read("north-a", key)["state"], "delivered")
+        self.assertEqual(service.ask(alice, "request-003", "Show ticket "+key)["mode"], "handoff")
+
+
+    def test_workflow_bundle_is_separate_and_fixed(self):
+        import sys
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+        try:
+            import support_workshop as support
+            import workshop
+        finally:
+            sys.path.pop(0)
+        ids = {"workflow": "a"*16, "webhook": "b"*16, "api": "c"*16}
+        tokens = {"FLOWOPS_WEBHOOK_TOKEN": "d"*64, "FLOWOPS_N8N_TOKEN": "e"*64}
+        workflow, credentials = support.make_bundle(ids, tokens)
+        self.assertEqual(workflow["nodes"][0]["parameters"]["path"], "flowops-support-ticket")
+        self.assertEqual(workflow["nodes"][1]["parameters"]["url"], "http://core:8080/api/support/tickets")
+        self.assertEqual(credentials[0]["data"]["value"], scoped_key(tokens["FLOWOPS_WEBHOOK_TOKEN"], "webhook"))
+        self.assertEqual(credentials[1]["data"]["value"], "Bearer " + scoped_key(tokens["FLOWOPS_N8N_TOKEN"], "receiver"))
+        self.assertNotIn(tokens["FLOWOPS_WEBHOOK_TOKEN"], str(credentials))
+        self.assertNotIn(tokens["FLOWOPS_N8N_TOKEN"], str(credentials))
+        with self.assertRaises(RuntimeError):
+            workshop.existing_workflow(
+                [{"id": "foreign", "name": "Foreign", "paths": [support.PATH]}],
+                workflow, name=support.NAME, path=support.PATH)
+        self.assertFalse(workshop.existing_workflow([], workflow, name=support.NAME, path=support.PATH))
 
 
 if __name__ == "__main__":

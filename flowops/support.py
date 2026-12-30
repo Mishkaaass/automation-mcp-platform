@@ -344,9 +344,9 @@ class SupportService:
             else:
                 candidates = retrieve(question)
                 # Unstructured account-specific queries never access the order tool.
-                # Keep obvious private queries and synthetic order IDs out of the model.
+                # Keep obvious private queries and synthetic order/ticket IDs out of the model.
                 private = bool(re.search(r"\b(?:my|our)\s+(?:account|order|package|parcel|refund|card|address)\b"
-                                         r"|\b(?:order|tracking)\s*#?\s*\d+\b|\bNS-[0-9]{4}\b", question, re.I))
+                                         r"|\b(?:order|tracking)\s*#?\s*\d+\b|\bNS-[0-9]{4}\b|\bst-[a-f0-9]{32}\b", question, re.I))
                 if private or not candidates:
                     articles, mode = [], "handoff"
                 else:

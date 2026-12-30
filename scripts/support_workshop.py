@@ -108,6 +108,75 @@ def ensure_support_workflow(env, tokens):
         time.sleep(2)
 
 
+def verify_browser_handoff(delivery, path, operator):
+    """Exercise the same live worker and actual workflow from Chromium."""
+    import threading
+    import uvicorn
+    from playwright.sync_api import expect, sync_playwright
+
+    orders = DemoOrders()
+    outbox = TicketOutbox(path)
+    app = factory(SupportService(orders=orders, tickets=outbox))
+    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=PORT,
+                                          limit_concurrency=128, timeout_keep_alive=5,
+                                          access_log=False, proxy_headers=False))
+    thread = threading.Thread(target=server.run, daemon=True)
+    with OutboxWorker(outbox, delivery):
+        thread.start()
+        try:
+            deadline = time.monotonic() + 15
+            while not server.started and thread.is_alive() and time.monotonic() < deadline:
+                time.sleep(.05)
+            lab.require(server.started, "Support browser server failed to start")
+            with sync_playwright() as pw:
+                browser = pw.chromium.launch()
+                page = browser.new_page()
+                errors = []
+                page.on("pageerror", lambda error: errors.append(str(error)))
+                page.goto(f"http://127.0.0.1:{PORT}/")
+                expect(page.locator("#account-status")).to_have_text("Guest session")
+                expect(page.locator("#ticket-actions")).to_be_hidden()
+                expect(page.locator("#demo-login")).to_be_visible()
+                expect(page.locator("#login")).to_be_enabled()
+                page.locator("#demo-code").fill(orders.codes["north-a"])
+                page.locator("#login").click()
+                expect(page.locator("#account-status")).to_have_text("Signed in: North / Alice")
+                expect(page.locator("#ticket-actions")).to_be_visible()
+                expect(page.locator("#open-ticket")).to_be_enabled()
+                page.locator("#ticket-category").select_option("warranty")
+                page.locator("#open-ticket").click()
+                expect(page.locator("#ticket-info")).to_have_text(
+                    re.compile(r"^st-[a-f0-9]{32} · queued$"), timeout=20000)
+                ticket_id = page.locator("#ticket-info").inner_text().split(" · ")[0]
+                deadline = time.monotonic() + 30
+                while outbox.read("north-a", ticket_id)["state"] != "delivered":
+                    lab.require(time.monotonic() < deadline, "Browser ticket was not delivered")
+                    time.sleep(.25)
+                event = {"id": ticket_id, "account": "north-a", "category": "warranty"}
+                assert lab.call(lab.API + "/api/support/tickets/" + ticket_id, operator) == receipt(event)
+                expect(page.locator("#ticket-status")).to_be_enabled()
+                page.locator("#ticket-status").click()
+                expect(page.locator("#ticket-info")).to_have_text(ticket_id + " · delivered")
+                expect(page.locator(".bubble.assistant").last).to_contain_text("technical-support")
+                expect(page.locator("#login")).to_be_enabled()
+                page.locator("#demo-code").fill(orders.codes["south-a"])
+                page.locator("#login").click()
+                expect(page.locator("#account-status")).to_have_text("Signed in: South / Alice")
+                expect(page.locator("#ticket-status")).to_be_hidden()
+                expect(page.locator("#ticket-info")).to_have_text("")
+                expect(page.locator("#messages")).not_to_contain_text(ticket_id)
+                expect(page.locator("#send")).to_be_enabled()
+                page.locator("#question").fill("Ticket status " + ticket_id)
+                page.locator("#send").click()
+                expect(page.locator(".bubble.assistant").last).to_contain_text("No ticket was found")
+                browser.close()
+                lab.require(not errors, "Support handoff browser reported page errors")
+        finally:
+            server.should_exit = True
+            thread.join(timeout=15)
+            lab.require(not thread.is_alive(), "Support browser server did not stop")
+
+
 def verify(tokens, report_path=None):
     import tempfile
     from fastapi.testclient import TestClient
@@ -190,7 +259,9 @@ def verify(tokens, report_path=None):
             final = ask(alice, "new-status-001", "Ticket status " + ticket_id)
             assert final["ticket"]["state"] == "delivered"
             assert final["ticket"]["queue"] == "logistics"
+        verify_browser_handoff(delivery, Path(tmp) / "browser-outbox.sqlite", op)
         report = {"support_workflow": "passed", "real_n8n_webhook": "passed",
+                  "browser_to_worker_to_n8n_to_postgresql": "passed",
                   "postgresql_receipt": "passed", "cross_account_denial": "passed",
                   "pre_delivery_failure": "passed", "lost_ack_restart_reconciliation": "passed",
                   "conflicting_replay_denied": "passed", "delivery_attempts": 3,
