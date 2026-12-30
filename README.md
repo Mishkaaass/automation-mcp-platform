@@ -30,7 +30,19 @@ Automation is easy to demonstrate and harder to trust. A repeated webhook should
 
 FlowOps turns these problems into an executable workshop: a browser reads a fictional service desk, an authenticated workflow submits structured incidents, a transactional API evaluates a policy, and a restricted MCP client independently reads the persisted results. An operator decides whether a simulated recovery may proceed.
 
-**The incidents and recovery outcomes are synthetic. The browser navigation, workflow calls, database transactions, role checks, MCP protocol and audit records are real.** No external accounts, AI model or real infrastructure remediation are connected in this version.
+**The incidents and recovery outcomes are synthetic. The browser navigation, workflow calls, database transactions, role checks, MCP protocol and audit records are real.** No external accounts, AI model or real infrastructure remediation are connected in the published v1.0.0 incident workshop.
+
+## Customer support pilot — development preview
+
+FlowOps also explores a concrete business problem: repetitive customer support for a fictional online retailer. The optional native storefront provides policy-grounded chat, isolated sessions, replay-safe requests, bounded concurrent model access, deterministic fallback and aggregate metrics.
+
+Run it separately from the incident workshop using the existing native Python environment:
+
+```bash
+python -m flowops.support
+```
+
+Open http://127.0.0.1:18087/. The default is an offline knowledge-base baseline; it is not a model. To enable a real locally installed Ollama model, use `python -m flowops.support --model <installed-model-tag>`. Model inference, hardware throughput and production deployment are not yet accepted. The [support pilot guide](docs/SUPPORT-PILOT.md) explains the business problem, limits, tests, and 1–100-client HTTP load probe.
 
 ## See the workflow
 
