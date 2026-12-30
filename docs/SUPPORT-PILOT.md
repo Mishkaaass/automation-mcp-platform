@@ -18,6 +18,24 @@ For real local model inference, independently install Ollama, start its local se
 
 The model name is configurable; no model download is automatic. Do not configure a cloud-backed model or an Ollama service that forwards requests externally. The adapter uses the fixed local /api/chat endpoint and structured output; see https://docs.ollama.com/capabilities/structured-outputs. There is no paid API key requirement. A model may be too slow or unsupported on a particular host; verify the actual response mode, not merely that a model is configured.
 
+## Track a demo order using real MCP
+
+Use the repository's locked Linux CI environment (which includes the official MCP SDK) and install Chromium only if running the browser acceptance:
+
+    python -m pip install --only-binary=:all: --require-hashes -r locks/ci/requirements.txt
+    python -m flowops.support --orders
+
+The server prints three random, process-local access codes to its terminal. Copy one into the demo sign-in field. The codes select fictional accounts; they are not real credentials or production authentication. The UI provides an example order for the signed-in account. Try `Track order NS-1001`, `Track order NS-1002`, and `Track order NS-2001`. Alice in North owns only NS-1001, Ben in North owns NS-1002, Alice in South owns NS-2001. The two Alice accounts intentionally share a customer identifier across tenants.
+
+The HTTP session fixes the account scope at sign-in. The gateway checks both tenant and customer, then discovers and calls the real MCP `get_order_status` tool over stdio. The MCP server independently checks ownership using a scope fixed by the trusted parent process, not a tool argument or a model-generated value. Missing and foreign orders produce identical denial responses. The only tool is read-only; no refunds, cancellations, arbitrary identity or shell calls. Order queries use an explicit deterministic route and are not sent to the LLM. Two simultaneous order calls are admitted; overflow gets an explicit busy response.
+
+Run the controlled unit tests in the normal source suite. For actual protocol, browser and 100-client HTTP acceptance in the locked CI environment:
+
+    python -m playwright install chromium
+    python -m scripts.verify_support
+
+The verifier owns a temporary loopback service on port 18087. Stop any manually started pilot first. It tests direct MCP access (including same-tenant and cross-tenant denial), browser login/order/reset, and 100 concurrent offline policy requests with replay. It does not download or call an AI model. Run it locally or inspect the CI evidence before claiming results.
+
 Stop with Ctrl+C. The pilot binds loopback only, on port 18087, separate from the incident dashboard on 18086. It creates no Docker services and does not change the incident database, workflow or credentials. Restarting it discards all sessions and metrics.
 
 ## What the architecture proves
@@ -57,11 +75,11 @@ Model tests inject controlled providers and mock the local HTTP adapter; they do
 
 ## Trust boundaries and next steps
 
-This pilot is single-process, loopback-only and intentionally in-memory. No authenticated customer accounts, TLS, shared durable sessions, distributed rate limits, streaming, real ticket creation, external CRM, MCP actions or n8n workflow are included. The local Ollama request has an 8-second socket timeout, not a guaranteed end-to-end deadline. Inference fallback is intentionally immediate when model slots are full; it is not a durable job queue. Browser session tokens are in page memory only. Do not enter real customer information. The pilot sends the question and selected public policy candidates to the operator-configured local Ollama server when inference is used.
+This pilot is single-process, loopback-only and intentionally in-memory. Optional MCP order lookup uses synthetic accounts and per-process access codes, not production authentication; the native pilot has no TLS, shared durable sessions, distributed rate limits, streaming, real ticket creation, external CRM or support n8n workflow. The local host is trusted; a person with shell access can run the fixture MCP server directly. Neither the fixture codes nor the scope environment variable is a cross-host security boundary. The local Ollama request has an 8-second socket timeout, not a guaranteed end-to-end deadline. Inference fallback is intentionally immediate when model slots are full; it is not a durable job queue. Browser session tokens are in page memory only. Do not enter real customer information. The pilot sends the question and selected public policy candidates to the operator-configured local Ollama server when inference is used.
 
-Planned progression (not implemented by this pilot):
+Planned progression:
 
-1. Add a synthetic order/customer domain with authenticated tenant and order ownership checks; expose only narrow read-only MCP tools.
+1. Implemented in this candidate: synthetic order/customer domain with demo login, tenant and order ownership checks, and read-only MCP. Real integration results are revision-specific.
 2. Add an authenticated n8n escalation workflow with durable ticket creation, transactional outbox, idempotent external connector and reconciliation. Keep the existing incident workflow separate.
 3. Add PostgreSQL session/event persistence, distributed rate limiting and bounded asynchronous workers; validate concurrency, restart recovery and cross-tenant isolation.
 4. Add a curated evaluation set, injection/abuse drills, real browser acceptance, telemetry and measured load evidence. Expand to sales/document workflows only after customer support passes its release gates.

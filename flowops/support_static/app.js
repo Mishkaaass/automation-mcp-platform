@@ -26,6 +26,8 @@ function setBusy(value) {
     busy = value;
     $("send").disabled = value;
     $("reset").disabled = value;
+    $("login").disabled = value;
+    $("demo-code").disabled = value;
     document.querySelectorAll("[data-question]").forEach((button) => { button.disabled = value; });
 }
 
@@ -46,24 +48,38 @@ async function metrics() {
         $("service").textContent = data.configured_mode === "ollama"
             ? "Local model configured · bounded inference with policy fallback"
             : "Offline knowledge-base mode · no AI model connected";
+        $("demo-login").hidden = !data.orders_enabled;
         $("metrics").textContent = JSON.stringify(data, null, 2);
     } catch (_) {
         $("service").textContent = "Service status unavailable";
     }
 }
 
-async function newChat() {
+async function newChat(code = null) {
     if (busy) return;
     setBusy(true);
     token = null;
     pending = null;
     $("error").textContent = "";
+    $("account-status").textContent = "No active session";
+    $("track-demo").hidden = true;
+    $("track-demo").dataset.question = "";
+    $("demo-code").value = "";
+    messages.replaceChildren();
+    input.value = "";
     try {
-        const data = await api("/api/session", {method: "POST"});
+        const data = code === null
+            ? await api("/api/session", {method: "POST"})
+            : await api("/api/session/demo", {method: "POST",
+                headers: {"Content-Type": "application/json"}, body: JSON.stringify({code})});
         token = data.token;
-        messages.replaceChildren();
-        bubble("Welcome! Ask me a question about our published shop policies.", "assistant");
-        input.value = "";
+        $("account-status").textContent = data.label ? "Signed in: " + data.label : "Guest session";
+        if (data.example_order) {
+            $("track-demo").dataset.question = "Track order " + data.example_order;
+            $("track-demo").hidden = false;
+        }
+        bubble(data.label ? "Signed in. Ask about policies or track your own demo order." :
+            "Welcome! Ask me a question about our published shop policies.", "assistant");
     } catch (error) {
         $("error").textContent = error.message + " Use New chat to retry.";
     } finally {
@@ -101,6 +117,9 @@ form.addEventListener("submit", async (event) => {
         if (error.status === 401) {
             token = null;
             pending = null;
+            $("account-status").textContent = "Session expired";
+            $("track-demo").hidden = true;
+            messages.replaceChildren();
             $("error").textContent = "Session expired. Start a new chat.";
         } else {
             $("error").textContent = error.message + " Resend the unchanged question to retry the same request ID.";
@@ -110,7 +129,11 @@ form.addEventListener("submit", async (event) => {
         void metrics();
     }
 });
-$("reset").addEventListener("click", newChat);
+$("reset").addEventListener("click", () => { void newChat(); });
+$("demo-login").addEventListener("submit", (event) => {
+    event.preventDefault();
+    if (!busy) void newChat($("demo-code").value.trim());
+});
 document.querySelectorAll("[data-question]").forEach((button) => {
     button.addEventListener("click", () => {
         input.value = button.dataset.question;

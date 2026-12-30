@@ -37,6 +37,8 @@ flowops/static/index.html
 flowops/static/style.css
 flowops/store.py
 flowops/support.py
+flowops/support_order_mcp.py
+flowops/support_orders.py
 flowops/support_static/app.js
 flowops/support_static/index.html
 flowops/support_static/style.css
@@ -56,11 +58,13 @@ scripts/mcp_readback.py
 scripts/setup-trivy.sh
 scripts/support_load.py
 scripts/verify_browser.py
+scripts/verify_support.py
 scripts/workshop.py
 tests/test_browser_workshop.py
 tests/test_configuration.py
 tests/test_flowops.py
 tests/test_local_access.py
 tests/test_support.py
+tests/test_support_orders.py
 tests/test_workshop.py
 workflows/01-incident-intake.json

@@ -1,4 +1,4 @@
-"""Opt-in local customer-support pilot. No access to the incident API or write tools."""
+"""Opt-in local customer-support pilot. No incident API access or write tools."""
 from __future__ import annotations
 
 import argparse
@@ -19,6 +19,8 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 from starlette.middleware.trustedhost import TrustedHostMiddleware
+
+from flowops.support_orders import ACCOUNTS, DemoOrders, order_question
 
 
 PORT = 18087
@@ -147,15 +149,17 @@ class Session:
     responses: dict = field(default_factory=dict)
     arrivals: deque = field(default_factory=deque)
     inflight: bool = False
+    account: str | None = None
 
 
 class SupportService:
     """Single-process, bounded, capability-scoped sessions; no raw chat history stored."""
     def __init__(self, selector=None, *, model_slots=2, max_sessions=256, ttl=1800,
-                 max_turns=64, rate=12, clock=time.monotonic):
+                 max_turns=64, rate=12, clock=time.monotonic, orders: DemoOrders | None = None):
         if min(model_slots, max_sessions, ttl, max_turns, rate) <= 0:
             raise ValueError("limits must be positive")
         self.selector = selector
+        self.orders = orders
         self.max_sessions = max_sessions
         self.ttl = ttl
         self.max_turns = max_turns
@@ -177,7 +181,7 @@ class SupportService:
             if not session.inflight and now - session.last_seen >= self.ttl:
                 del self.sessions[key]
 
-    def new_session(self) -> str:
+    def new_session(self, account: str | None = None) -> str:
         with self.lock:
             now = self.clock()
             self._prune(now)
@@ -185,14 +189,23 @@ class SupportService:
                 self.counts["session_limit"] += 1
                 raise SupportError(429, "Session capacity reached. Try again later.")
             token = secrets.token_urlsafe(32)
-            self.sessions[self.digest(token)] = Session(now)
+            self.sessions[self.digest(token)] = Session(now, account=account)
             self.counts["sessions_created"] += 1
             return token
+
+    def new_demo_session(self, code) -> dict:
+        scope = self.orders.authenticate(code) if self.orders else None
+        if scope is None:
+            raise SupportError(401, "Invalid demo access code.")
+        account = ACCOUNTS[scope]
+        return {"token": self.new_session(scope), "label": account.label,
+                "example_order": account.example, "expires_after_idle_seconds": self.ttl}
 
     def metrics(self) -> dict:
         with self.lock:
             self._prune(self.clock())
             return {"configured_mode": "ollama" if self.selector else "knowledge_base",
+                    "orders_enabled": self.orders is not None,
                     "active_sessions": len(self.sessions), "active_model_calls": self.active_models,
                     "counters": dict(self.counts)}
 
@@ -229,6 +242,26 @@ class SupportService:
         finally:
             self.slots.release()
 
+    def _order_answer(self, account, request_id, order_id):
+        if not self.orders or account is None:
+            result, mode = None, "mcp_sign_in_required"
+        else:
+            result, mode = self.orders.lookup(account, order_id)
+        sources = []
+        handoff = True
+        if mode == "mcp_order":
+            answer = f"{result['order_id']}: {result['status']}. Delivery estimate: {result['estimate']}."
+            sources = [{"id": "order-status", "title": "MCP / synthetic order system"}]
+            handoff = False
+        elif mode == "mcp_denied":
+            answer = "No order was found for this signed-in demo account."
+        elif mode == "mcp_sign_in_required":
+            answer = "Sign in to a demo account before requesting order status."
+        else:
+            answer = "The order system is temporarily unavailable. Please try a new request later."
+        return {"request_id": request_id, "answer": answer, "sources": sources,
+                "mode": mode, "handoff": handoff}
+
     def ask(self, token: str, request_id: str, question: str) -> dict:
         if not isinstance(token, str) or not TOKEN_RE.fullmatch(token):
             raise SupportError(401, "Invalid or expired session.")
@@ -263,22 +296,27 @@ class SupportService:
             session.arrivals.append(now)
             session.inflight = True
         try:
-            candidates = retrieve(question)
-            # The demo cannot retrieve private accounts, order IDs or actual shipment status.
-            # Do not pass obvious account-specific queries to the model.
-            private = bool(re.search(r"\b(?:my|our)\s+(?:account|order|package|parcel|refund|card|address)\b"
-                                     r"|\b(?:order|tracking)\s*#?\s*\d+\b", question, re.I))
-            if private or not candidates:
-                articles, mode = [], "handoff"
+            order_id = order_question(question)
+            if order_id:
+                response = self._order_answer(session.account, request_id, order_id)
             else:
-                articles, mode = self._select(question, candidates)
-            response = {
-                "request_id": request_id,
-                "answer": "\n\n".join(a.text for a in articles) if articles else NO_ANSWER,
-                "sources": [{"id": a.id, "title": a.title} for a in articles],
-                "mode": mode,
-                "handoff": not articles,
-            }
+                candidates = retrieve(question)
+                # Unstructured account-specific queries never access the order tool.
+                # Keep obvious private queries and synthetic order IDs out of the model.
+                private = bool(re.search(r"\b(?:my|our)\s+(?:account|order|package|parcel|refund|card|address)\b"
+                                         r"|\b(?:order|tracking)\s*#?\s*\d+\b|\bNS-[0-9]{4}\b", question, re.I))
+                if private or not candidates:
+                    articles, mode = [], "handoff"
+                else:
+                    articles, mode = self._select(question, candidates)
+                response = {
+                    "request_id": request_id,
+                    "answer": "\n\n".join(a.text for a in articles) if articles else NO_ANSWER,
+                    "sources": [{"id": a.id, "title": a.title} for a in articles],
+                    "mode": mode,
+                    "handoff": not articles,
+                }
+            mode = response["mode"]
             with self.lock:
                 session.responses[request_id] = (fingerprint, json.dumps(response))
                 self.counts["answered"] += 1
@@ -347,6 +385,16 @@ def factory(service: SupportService | None = None) -> FastAPI:
         except SupportError as exc:
             raise HTTPException(exc.status, exc.detail) from None
 
+    @app.post("/api/session/demo", status_code=201)
+    async def demo_login(request: Request):
+        data = await read_json(request)
+        if set(data) != {"code"}:
+            raise HTTPException(422, "Expected demo access code only.")
+        try:
+            return service.new_demo_session(data["code"])
+        except SupportError as exc:
+            raise HTTPException(exc.status, exc.detail) from None
+
     @app.post("/api/chat")
     async def chat(request: Request):
         auth = request.headers.get("authorization", "")
@@ -367,9 +415,20 @@ def main():
     import uvicorn
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--model", help="Explicitly enable an installed local Ollama model; omit for offline knowledge-base mode.")
+    parser.add_argument("--orders", action="store_true", help="Enable synthetic authenticated order lookup over local MCP; requires integration dependencies.")
     args = parser.parse_args()
     selector = OllamaSelector(args.model) if args.model else None
-    uvicorn.run(factory(SupportService(selector)), host="127.0.0.1", port=PORT,
+    orders = None
+    if args.orders:
+        try:
+            import mcp  # noqa: F401
+        except ImportError:
+            parser.error("--orders requires the locked CI/integration environment with the MCP SDK.")
+        orders = DemoOrders()
+        print("Local fixture access codes (valid only for this process; do not share):", flush=True)
+        for scope, code in orders.codes.items():
+            print(f"  {ACCOUNTS[scope].label}: {code}", flush=True)
+    uvicorn.run(factory(SupportService(selector, orders=orders)), host="127.0.0.1", port=PORT,
                 limit_concurrency=128, timeout_keep_alive=5, access_log=False, proxy_headers=False)
 
 
