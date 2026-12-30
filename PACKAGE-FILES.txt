@@ -40,6 +40,7 @@ flowops/static/index.html
 flowops/static/style.css
 flowops/store.py
 flowops/support.py
+flowops/support_distributed.py
 flowops/support_observability.py
 flowops/support_order_mcp.py
 flowops/support_orders.py
@@ -48,6 +49,7 @@ flowops/support_static/index.html
 flowops/support_static/style.css
 flowops/support_tickets.py
 locks/ci/requirements.txt
+locks/redis/requirements.txt
 locks/runtime/requirements.txt
 locks/source/requirements.txt
 requirements-browser.txt
@@ -65,6 +67,7 @@ scripts/support_eval.py
 scripts/support_load.py
 scripts/support_workshop.py
 scripts/verify_browser.py
+scripts/verify_distributed.py
 scripts/verify_support.py
 scripts/workshop.py
 tests/test_browser_workshop.py

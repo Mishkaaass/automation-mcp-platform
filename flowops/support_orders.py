@@ -100,12 +100,14 @@ def mcp_lookup(scope: str, order_id: str) -> dict:
 
 class DemoOrders:
     """Local-only fixture identities; not real customer authentication."""
-    def __init__(self, client=mcp_lookup, *, slots=2):
+    def __init__(self, client=mcp_lookup, *, slots=2, codes=None):
         if slots < 1:
             raise ValueError("At least one order slot is required")
         self.client = client
         self.slots = threading.BoundedSemaphore(slots)
-        self.codes = {scope: secrets.token_urlsafe(32) for scope in ACCOUNTS}
+        self.codes = dict(codes) if codes is not None else {scope: secrets.token_urlsafe(32) for scope in ACCOUNTS}
+        if set(self.codes) != set(ACCOUNTS) or len(set(self.codes.values())) != len(ACCOUNTS) or any(not CODE_RE.fullmatch(code) for code in self.codes.values()):
+            raise ValueError("Invalid fixture codes")
         self._credentials = {self._digest(code): scope for scope, code in self.codes.items()}
 
     @staticmethod

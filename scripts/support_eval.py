@@ -69,8 +69,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--model", help="Installed local Ollama model; omit for deterministic baseline")
     parser.add_argument("--report", type=Path, help="Optional local JSON report")
+    parser.add_argument("--timeout", type=int, default=8, help="Model socket timeout (1-60 seconds)")
     args = parser.parse_args()
-    report = evaluate(OllamaSelector(args.model) if args.model else None)
+    report = evaluate(OllamaSelector(args.model, timeout=args.timeout) if args.model else None)
     report["model"] = args.model
     text = json.dumps(report, indent=2) + "\n"
     if args.report:
