@@ -83,6 +83,10 @@ class TicketContracts(unittest.TestCase):
                 self.assertEqual(client.post(route, headers=auth(key), json=event).status_code, 401)
             self.assertEqual(client.post("/api/incidents", headers=auth(support_key),
                                          json={"id": "a"*32, "scenario": "healthy"}).status_code, 401)
+            for invalid in ("st-" + "a"*31, "st-" + "a"*33, "ST-" + "a"*32,
+                            "st-" + "g"*32, "st-" + "a"*32 + "\n", "../ticket"):
+                self.assertEqual(client.post(route, headers=auth(support_key),
+                                             json=event | {"id": invalid}).status_code, 422)
             first = client.post(route, headers=auth(support_key), json=event)
             self.assertEqual(first.status_code, 200)
             self.assertEqual(first.json(), receipt(event))

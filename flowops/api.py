@@ -84,7 +84,12 @@ class Decision(BaseModel):
 
 class SupportTicket(BaseModel):
     model_config = ConfigDict(extra='forbid', strict=True)
-    id: str = Field(pattern=r'^st-[a-f0-9]{32}
+    id: str = Field(pattern=r"^st-[a-f0-9]{32}$", min_length=35, max_length=35)
+    account: Literal['north-a','north-b','south-a']
+    category: Literal['delivery','returns','warranty','general']
+
+
+def create_app(store: Store, tokens: dict[str,str]):
     if set(tokens) != {'operator','n8n','mcp'} or len(set(tokens.values())) != 3 or any(len(v)<32 for v in tokens.values()):
         raise RuntimeError('Three distinct high-entropy lab tokens are required')
 
@@ -177,94 +182,6 @@ class SupportTicket(BaseModel):
         if row is None:
             raise HTTPException(404, 'Ticket not found')
         return row
-
-    return app
-
-
-def factory():
-    return create_app(configured_store(),{r:os.environ['FLOWOPS_'+r.upper()+'_TOKEN'] for r in ('operator','n8n','mcp')})
-)
-    account: Literal['north-a','north-b','south-a']
-    category: Literal['delivery','returns','warranty','general']
-
-
-def create_app(store: Store, tokens: dict[str,str]):
-    if set(tokens) != {'operator','n8n','mcp'} or len(set(tokens.values())) != 3 or any(len(v)<32 for v in tokens.values()):
-        raise RuntimeError('Three distinct high-entropy lab tokens are required')
-
-    @asynccontextmanager
-    async def lifespan(app):
-        store.initialize()
-        yield
-
-    app = FastAPI(title='FlowOps local lab', lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
-    app.add_middleware(RequestBodyBoundary)
-    app.add_middleware(TrustedHostMiddleware, allowed_hosts=['127.0.0.1','localhost','core'])
-
-    @app.middleware('http')
-    async def response_headers(request: Request, call_next):
-        response = await call_next(request)
-        response.headers.update(SECURITY_HEADERS)
-        return response
-
-    def actor(request, allowed):
-        supplied = request.headers.get('authorization','')
-        for role, key in tokens.items():
-            if hmac.compare_digest(supplied.encode(), ('Bearer '+key).encode()):
-                if role not in allowed:
-                    raise HTTPException(403,'Role not permitted')
-                return role
-        raise HTTPException(401,'Authentication required')
-
-    @app.exception_handler(Conflict)
-    async def conflict(request, exc):
-        return JSONResponse({'detail':str(exc)},status_code=409)
-
-    @app.exception_handler(Missing)
-    async def missing(request, exc):
-        return JSONResponse({'detail':'Incident not found'},status_code=404)
-
-    @app.exception_handler(500)
-    async def internal(request, exc):
-        return JSONResponse({'detail':'Internal lab error'},status_code=500,headers=SECURITY_HEADERS)
-
-    @app.get('/')
-    def index():
-        return FileResponse(STATIC/'index.html')
-
-    @app.get('/app.js')
-    def js():
-        return FileResponse(STATIC/'app.js',media_type='application/javascript')
-
-    @app.get('/style.css')
-    def css():
-        return FileResponse(STATIC/'style.css',media_type='text/css')
-
-    @app.get('/healthz')
-    def health():
-        with store.transaction() as c:
-            store.query(c,'SELECT 1').fetchone()
-        return {'status':'ok','database':'PostgreSQL' if store.dsn else 'SQLite','simulation':True}
-
-    @app.post('/api/incidents')
-    def ingest(body: Incident, request: Request):
-        who=actor(request,{'operator','n8n','mcp'})
-        return store.create(body.id,body.scenario,who)
-
-    @app.get('/api/incidents')
-    def incidents(request: Request):
-        actor(request,{'operator','mcp'})
-        return store.list()
-
-    @app.get('/api/incidents/{id}')
-    def detail(id: str, request: Request):
-        actor(request,{'operator','mcp'})
-        return store.read(id)
-
-    @app.post('/api/incidents/{id}/decision')
-    def decide(id: str, body: Decision, request: Request):
-        actor(request,{'operator'})
-        return store.transition(id,body.action)
 
     return app
 
