@@ -65,7 +65,7 @@ For disposable verification (the owned services must already be running):
 
 ## Run the distributed reference
 
-Use a private Redis 7.2+ instance bound to loopback port 16379 with a random password and no eviction policy for this lab. The hosted gate uses a digest-pinned Redis 8.2.13 Alpine 3.22 image, subject to the mandatory vulnerability scan; the existing three-service compose stack is not changed. The Redis client has its own wheel hash lock:
+Use a private Redis 7.2+ instance bound to loopback port 16379 with a random password and no eviction policy for this lab. The hosted gate uses a Redis 8.2.13 Alpine 3.22 derived image (digest-pinned upstream base, exact signed Alpine BusyBox package updates), subject to the same mandatory final-image vulnerability scan; the existing three-service compose stack is not changed. The Redis client has its own wheel hash lock:
 
     .venv-support/bin/python -m pip install --only-binary=:all: --require-hashes -r locks/redis/requirements.txt
 
@@ -95,6 +95,11 @@ Reviewed inputs:
 - https://ollama.com/library/qwen2.5:1.5b
 - https://pypi.org/project/redis/8.2.1/
 - https://hub.docker.com/layers/amd64/redis/8.2-alpine/images/sha256-4bb14c07ce857ce857405c3403df345b53639b25473bb57fc909d396f10eebb9
+- https://pkgs.alpinelinux.org/package/v3.22/main/x86_64/busybox
+- https://pkgs.alpinelinux.org/package/v3.22/main/x86_64/busybox-binsh
+- https://pkgs.alpinelinux.org/package/v3.22/main/x86_64/ssl_client
+
+The acceptance image is built from `deploy/redis/Dockerfile`. All three affected packages must be exactly `1.37.0-r24` before the existing scanner thresholds and actual Redis test run. The base and final image IDs, installed package inventory, vulnerability report and SBOM are retained as evidence. Package installation uses Alpine's signed repository; no scanner exceptions or mutable upstream image tag are used. The final locally built image is identified by the measured image ID, not claimed to be a reproducible registry digest.
 
 ## Evidence and portfolio demo
 

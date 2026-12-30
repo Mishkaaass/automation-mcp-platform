@@ -28,3 +28,7 @@ The published [v1.0.0](https://github.com/Mishkaaass/automation-mcp-platform/rel
 ## Optional portfolio acceptance inputs
 
 The Redis client is pinned separately in `locks/redis/requirements.txt` from its official PyPI wheel. The hosted integration gate scans the digest-pinned disposable Redis image under the same critical/fixable-high thresholds as the existing runtime. Actual model acceptance verifies the official Ollama Linux archive SHA-256 and records the selected local model's full digest after checking the reviewed prefix. Neither service changes the original compose images or the original lock files. See [portfolio guide](PORTFOLIO.md) for exact source links, scope and verification. No external API key is required.
+
+### Redis package security remediation
+
+Hosted run 52746819065 identified nine fixable HIGH findings in the Alpine 3.22 BusyBox family (`busybox`, `busybox-binsh`, `ssl_client`), each at `1.37.0-r20`. The official Alpine x86_64 packages at `1.37.0-r24` address the reported fixed-version thresholds. The derived image pins all three versions, verifies the installed package inventory, runs the existing CRITICAL and fixable-HIGH scan gates against the actual final image, exports an SBOM and runs non-root. It does not ignore any finding. Sources: https://pkgs.alpinelinux.org/package/v3.22/main/x86_64/busybox ; https://pkgs.alpinelinux.org/package/v3.22/main/x86_64/busybox-binsh ; https://pkgs.alpinelinux.org/package/v3.22/main/x86_64/ssl_client . A fresh hosted result remains required.

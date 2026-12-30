@@ -6,12 +6,21 @@ test "${RUNNER_ENVIRONMENT:-}" = github-hosted
 test "${GITHUB_REPOSITORY:-}" = Mishkaaass/automation-mcp-platform
 python_bin="$1"
 evidence="$2"
-image='docker.io/amd64/redis@sha256:4bb14c07ce857ce857405c3403df345b53639b25473bb57fc909d396f10eebb9'
-docker pull --platform linux/amd64 "$image"
+base='docker.io/amd64/redis@sha256:4bb14c07ce857ce857405c3403df345b53639b25473bb57fc909d396f10eebb9'
+image='flowops-redis-acceptance:patched'
+docker pull --platform linux/amd64 "$base"
+docker image inspect "$base" --format '{{.Id}}' > "$evidence/redis-base-image-id.txt"
+docker build --platform linux/amd64 --pull --no-cache --tag "$image" deploy/redis
 docker image inspect "$image" --format '{{.Id}}' > "$evidence/redis-image-id.txt"
+docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
+    --entrypoint apk "$image" info -v > "$evidence/redis-packages.txt"
+for pkg in busybox busybox-binsh ssl_client; do
+    grep -Fx "$pkg-1.37.0-r24" "$evidence/redis-packages.txt"
+done
 trivy image --image-src docker --scanners vuln --format json --output "$evidence/redis-vulnerabilities.json" "$image"
 trivy image --image-src docker --scanners vuln --severity CRITICAL --exit-code 1 "$image"
 trivy image --image-src docker --scanners vuln --severity HIGH --ignore-unfixed --exit-code 1 "$image"
+trivy image --image-src docker --format cyclonedx --output "$evidence/redis-sbom.cdx.json" "$image"
 export FLOWOPS_REDIS_PASSWORD
 FLOWOPS_REDIS_PASSWORD="$("$python_bin" -c 'import secrets;print(secrets.token_hex(32))')"
 cid="$(docker run --rm -d --platform linux/amd64 --read-only --tmpfs /data:rw,noexec,nosuid,size=16m \

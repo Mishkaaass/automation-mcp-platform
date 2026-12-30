@@ -17,6 +17,7 @@ deploy/n8n/domutils-package-lock.json
 deploy/n8n/parse5-package-lock.json
 deploy/n8n/patch-n8n.cjs
 deploy/postgres/Dockerfile
+deploy/redis/Dockerfile
 docs/ARCHITECTURE.md
 docs/DEPENDENCIES.md
 docs/LEARN-HE.md
