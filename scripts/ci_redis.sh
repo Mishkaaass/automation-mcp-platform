@@ -6,7 +6,7 @@ test "${RUNNER_ENVIRONMENT:-}" = github-hosted
 test "${GITHUB_REPOSITORY:-}" = Mishkaaass/automation-mcp-platform
 python_bin="$1"
 evidence="$2"
-image='docker.io/amd64/redis@sha256:a99021b1e36a5820dbd79c04eba297494feeb9e7840f340da0cbbcd0f245ba07'
+image='docker.io/amd64/redis@sha256:4bb14c07ce857ce857405c3403df345b53639b25473bb57fc909d396f10eebb9'
 docker pull --platform linux/amd64 "$image"
 docker image inspect "$image" --format '{{.Id}}' > "$evidence/redis-image-id.txt"
 trivy image --image-src docker --scanners vuln --format json --output "$evidence/redis-vulnerabilities.json" "$image"
@@ -15,7 +15,7 @@ trivy image --image-src docker --scanners vuln --severity HIGH --ignore-unfixed 
 export FLOWOPS_REDIS_PASSWORD
 FLOWOPS_REDIS_PASSWORD="$("$python_bin" -c 'import secrets;print(secrets.token_hex(32))')"
 cid="$(docker run --rm -d --platform linux/amd64 --read-only --tmpfs /data:rw,noexec,nosuid,size=16m \
-    --cap-drop ALL --security-opt no-new-privileges --memory 160m --cpus 1 --user 999:999 \
+    --cap-drop ALL --security-opt no-new-privileges --memory 160m --cpus 1 --user 999:1000 \
     -p 127.0.0.1:16379:6379 "$image" redis-server --bind 0.0.0.0 --protected-mode yes \
     --requirepass "$FLOWOPS_REDIS_PASSWORD" --save '' --appendonly no \
     --maxmemory 64mb --maxmemory-policy noeviction)"

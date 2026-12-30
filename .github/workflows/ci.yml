@@ -75,10 +75,12 @@ jobs:
       - name: Verify durable support handoff through real n8n and PostgreSQL
         run: '"$RUNNER_TEMP/flowops-support-venv/bin/python" scripts/support_workshop.py --verify --report "$RUNNER_TEMP/flowops-release-evidence/support-handoff.json" --media "$RUNNER_TEMP/flowops-release-evidence/media"'
       - name: Verify lead routing, invoice review and record actual browser demo
+        id: business_acceptance
         run: '"$RUNNER_TEMP/flowops-support-venv/bin/python" scripts/business_workshop.py --verify --report "$RUNNER_TEMP/flowops-release-evidence/business-acceptance.json" --media "$RUNNER_TEMP/flowops-release-evidence/media"'
       - name: Verify real Redis and two gateway replicas
         run: bash scripts/ci_redis.sh "$RUNNER_TEMP/flowops-support-venv/bin/python" "$RUNNER_TEMP/flowops-release-evidence"
       - name: Verify actual local Ollama inference, quality and concurrent load
+        if: ${{ !cancelled() && steps.business_acceptance.outcome == 'success' }}
         run: bash scripts/ci_live_model.sh "$RUNNER_TEMP/flowops-support-venv/bin/python" "$RUNNER_TEMP/flowops-release-evidence"
       - name: Package actual portfolio demo and checksummed acceptance evidence
         run: '"$RUNNER_TEMP/flowops-support-venv/bin/python" -m scripts.package_demo "$RUNNER_TEMP/flowops-release-evidence"'

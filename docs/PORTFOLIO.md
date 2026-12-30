@@ -65,7 +65,7 @@ For disposable verification (the owned services must already be running):
 
 ## Run the distributed reference
 
-Use a private Redis 7.2+ instance bound to loopback port 16379 with a random password and no eviction policy for this lab. The hosted gate uses a digest-pinned and scanned Redis 8.2.13 image; the existing three-service compose stack is not changed. The Redis client has its own wheel hash lock:
+Use a private Redis 7.2+ instance bound to loopback port 16379 with a random password and no eviction policy for this lab. The hosted gate uses a digest-pinned Redis 8.2.13 Alpine 3.22 image, subject to the mandatory vulnerability scan; the existing three-service compose stack is not changed. The Redis client has its own wheel hash lock:
 
     .venv-support/bin/python -m pip install --only-binary=:all: --require-hashes -r locks/redis/requirements.txt
 
@@ -94,7 +94,7 @@ Reviewed inputs:
 - https://github.com/ollama/ollama/releases/tag/v0.40.26
 - https://ollama.com/library/qwen2.5:1.5b
 - https://pypi.org/project/redis/8.2.1/
-- https://hub.docker.com/layers/amd64/redis/8.2/images/sha256-a99021b1e36a5820dbd79c04eba297494feeb9e7840f340da0cbbcd0f245ba07
+- https://hub.docker.com/layers/amd64/redis/8.2-alpine/images/sha256-4bb14c07ce857ce857405c3403df345b53639b25473bb57fc909d396f10eebb9
 
 ## Evidence and portfolio demo
 
