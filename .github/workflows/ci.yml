@@ -68,6 +68,25 @@ jobs:
           "$RUNNER_TEMP/flowops-support-venv/bin/python" -m pip install --only-binary=:all: --require-hashes -r locks/runtime/requirements.txt -r locks/ci/requirements.txt -r locks/redis/requirements.txt
           "$RUNNER_TEMP/flowops-support-venv/bin/python" -m pip check
           "$RUNNER_TEMP/flowops-support-venv/bin/python" -c "import fastapi, uvicorn, mcp, redis; from playwright.sync_api import sync_playwright; from flowops.support import factory; factory()"
+      - name: Install and preflight portfolio video tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends ffmpeg
+          ffmpeg -version
+          ffprobe -version
+          probe="$(mktemp -d "$RUNNER_TEMP/flowops-media-probe.XXXXXXXX")"
+          trap 'rm -rf -- "$probe"' EXIT
+          mkdir "$probe/media"
+          for clip in support-walkthrough support-handoff business-walkthrough; do
+            ffmpeg -nostdin -hide_banner -loglevel error -f lavfi -i color=c=black:s=1280x900:r=25 -t 0.2 -c:v libvpx -threads 2 "$probe/media/$clip.webm"
+          done
+          for report in support-acceptance support-handoff business-acceptance distributed-support live-model-acceptance; do
+            printf '{"synthetic_preflight_only":true}\n' > "$probe/$report.json"
+          done
+          "$RUNNER_TEMP/flowops-support-venv/bin/python" -m scripts.package_demo "$probe"
+          ffprobe -v error -show_entries stream=codec_name,width,height -show_entries format=duration "$probe/media/portfolio-demo.mp4"
+          ffmpeg -nostdin -v error -xerror -i "$probe/media/portfolio-demo.mp4" -f null -
+          (cd "$probe" && sha256sum -c SHA256SUMS)
       - run: python -m playwright install --with-deps chromium
       - run: python scripts/ci_runtime.py
       - run: python scripts/browser_workshop.py --run --non-interactive
