@@ -9,6 +9,7 @@ import json
 from pathlib import Path
 import re
 import secrets
+import sqlite3
 import threading
 import time
 from urllib.error import URLError
@@ -21,6 +22,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from flowops.support_orders import ACCOUNTS, DemoOrders, order_question
+from flowops.support_tickets import OPEN_RE, STATUS_RE, TicketCapacity, TicketConflict, TicketOutbox
 
 
 PORT = 18087
@@ -155,11 +157,12 @@ class Session:
 class SupportService:
     """Single-process, bounded, capability-scoped sessions; no raw chat history stored."""
     def __init__(self, selector=None, *, model_slots=2, max_sessions=256, ttl=1800,
-                 max_turns=64, rate=12, clock=time.monotonic, orders: DemoOrders | None = None):
+                 max_turns=64, rate=12, clock=time.monotonic, orders: DemoOrders | None = None, tickets: TicketOutbox | None = None):
         if min(model_slots, max_sessions, ttl, max_turns, rate) <= 0:
             raise ValueError("limits must be positive")
         self.selector = selector
         self.orders = orders
+        self.tickets = tickets
         self.max_sessions = max_sessions
         self.ttl = ttl
         self.max_turns = max_turns
@@ -206,6 +209,7 @@ class SupportService:
             self._prune(self.clock())
             return {"configured_mode": "ollama" if self.selector else "knowledge_base",
                     "orders_enabled": self.orders is not None,
+                    "tickets_enabled": self.tickets is not None,
                     "active_sessions": len(self.sessions), "active_model_calls": self.active_models,
                     "counters": dict(self.counts)}
 
@@ -262,6 +266,40 @@ class SupportService:
         return {"request_id": request_id, "answer": answer, "sources": sources,
                 "mode": mode, "handoff": handoff}
 
+    def _ticket_answer(self, account, request_id, opened, status):
+        if self.tickets is None or account not in ACCOUNTS:
+            answer = "Sign in to a demo account with support ticketing enabled."
+            mode = "ticket_sign_in_required"
+            ticket = None
+        else:
+            try:
+                if opened:
+                    ticket = self.tickets.create(account, request_id, opened.group(1).lower())
+                    answer = f"Support request {ticket['id']} saved locally. Check ticket status for delivery confirmation."
+                    mode = "ticket_accepted"
+                else:
+                    ticket = self.tickets.read(account, status.group(1).lower())
+                    if ticket is None:
+                        answer = "No ticket was found for this signed-in demo account."
+                        mode = "ticket_denied"
+                    else:
+                        answer = f"Ticket {ticket['id']}: {ticket['state']}."
+                        if ticket['queue']:
+                            answer += f" Received by {ticket['queue']}."
+                        elif ticket['state'] == "needs_review":
+                            answer += " Delivery could not be confirmed; operator review required."
+                        mode = "ticket_status"
+            except TicketConflict:
+                raise SupportError(409, "Request ID already used for a different ticket.") from None
+            except TicketCapacity:
+                raise SupportError(429, "Support queue is full. No new ticket was saved.") from None
+            except sqlite3.Error:
+                raise SupportError(503, "Ticket storage unavailable. Retry the same request.") from None
+        return {"request_id": request_id, "answer": answer,
+                "sources": [{"id": "support-outbox", "title": "Durable support outbox"}] if ticket else [],
+                "mode": mode, "handoff": ticket is None,
+                **({"ticket": ticket} if ticket is not None else {})}
+
     def ask(self, token: str, request_id: str, question: str) -> dict:
         if not isinstance(token, str) or not TOKEN_RE.fullmatch(token):
             raise SupportError(401, "Invalid or expired session.")
@@ -297,7 +335,11 @@ class SupportService:
             session.inflight = True
         try:
             order_id = order_question(question)
-            if order_id:
+            opened = OPEN_RE.fullmatch(question)
+            status = STATUS_RE.fullmatch(question)
+            if opened or status:
+                response = self._ticket_answer(session.account, request_id, opened, status)
+            elif order_id:
                 response = self._order_answer(session.account, request_id, order_id)
             else:
                 candidates = retrieve(question)

@@ -62,6 +62,26 @@ Request flow:
 
 The model selects up to two retrieved evidence IDs; it does not generate unrestricted final text. The policy text is server-owned and the browser uses textContent, not HTML insertion. This trades conversational fluency for a smaller and testable failure surface. Retrieval relevance can still be wrong, a model can choose the wrong allowed article, and the keyword retrieval/private-query heuristics are not a comprehensive injection or PII defense. English policy questions only; turns are independent and no raw conversation context is sent across turns.
 
+## Request human support through n8n
+
+This is a separate opt-in workflow on the existing owned full Linux stack. Use a fresh checkout of the candidate, build/start the original lab using its documented workshop, complete normal local n8n owner setup, and stop the original terminal relay with Ctrl+C (containers and volumes remain). Then, using the combined locked virtual environment described above:
+
+    .venv-support/bin/python scripts/support_workshop.py
+
+The launcher verifies access to the owned services, provisions only the new fixed authenticated webhook and its scoped credentials, and opens the local storefront. It will not build or restart the Docker services, change the original workflow, overwrite credentials, or publish an edited/foreign graph. The candidate core image must already contain the support receiver.
+
+Sign in with a printed synthetic account code. Choose a category and click Open ticket, or type the exact command Open support ticket for delivery. Check ticket status using the button or Ticket status st-... with the returned identifier. Categories delivery, returns, warranty and general map to the fixed destination queues logistics, returns-desk, technical-support and customer-care. Model outputs and free-text queries cannot create tickets. The payload contains only a generated ID, synthetic account and category; no chat text is forwarded or persisted.
+
+The support gateway commits a local SQLite outbox row before acknowledging the ticket. A worker claims a fenced lease and posts to a separately authenticated n8n webhook; n8n forwards to the fixed core support receiver. PostgreSQL stores a unique ticket identity and verifies exact replay. Acknowledgement is accepted only if its contents match the expected receipt. A crash after remote commit but before local acknowledgement is reconciled by replaying the same event after the lease expires. Failures use bounded backoff; after six attempts the local state is needs_review, not falsely delivered. The local status survives restart; access is checked using the signed-in synthetic account. Use a new request ID to obtain fresh status, as exact request replays intentionally return the original chat response.
+
+The local outbox is under the checkout-private .lab directory. Its capacity is bounded at 1000 rows and it is retained on normal stop. It does not automatically delete history or retry terminal needs_review rows. Stop with Ctrl+C; do not delete state to recover delivery. This is a local demonstration, not a real service desk or a complete distributed production queue.
+
+Real integration acceptance (existing owned running lab, no other local relay):
+
+    .venv-support/bin/python scripts/support_workshop.py --verify
+
+The verifier uses a disposable local outbox, checks authorization and cross-account reads, simulates a failure before delivery and an abandoned lease after a real remote commit, then verifies the replayed receipt through the real n8n and PostgreSQL path. No external ticket system or human notification is contacted.
+
 ## Demonstrate concurrency without claiming an SLA
 
 In another terminal while the offline pilot is running:
@@ -77,12 +97,12 @@ Model tests inject controlled providers and mock the local HTTP adapter; they do
 
 ## Trust boundaries and next steps
 
-This pilot is single-process, loopback-only and intentionally in-memory. Optional MCP order lookup uses synthetic accounts and per-process access codes, not production authentication; the native pilot has no TLS, shared durable sessions, distributed rate limits, streaming, real ticket creation, external CRM or support n8n workflow. The local host is trusted; a person with shell access can run the fixture MCP server directly. Neither the fixture codes nor the scope environment variable is a cross-host security boundary. The local Ollama request has an 8-second socket timeout, not a guaranteed end-to-end deadline. Inference fallback is intentionally immediate when model slots are full; it is not a durable job queue. Browser session tokens are in page memory only. Do not enter real customer information. The pilot sends the question and selected public policy candidates to the operator-configured local Ollama server when inference is used.
+This pilot is single-process, loopback-only and intentionally in-memory. Optional MCP order lookup uses synthetic accounts and per-process access codes, not production authentication; the native pilot has no TLS, shared durable sessions, distributed rate limits, streaming, real external ticket creation or external CRM. The optional full-stack support workshop uses a separate synthetic n8n workflow and durable local SQLite outbox, not distributed sessions or workers. The local host is trusted; a person with shell access can run the fixture MCP server directly. Neither the fixture codes nor the scope environment variable is a cross-host security boundary. The local Ollama request has an 8-second socket timeout, not a guaranteed end-to-end deadline. Inference fallback is intentionally immediate when model slots are full; it is not a durable job queue. Browser session tokens are in page memory only. Do not enter real customer information. The pilot sends the question and selected public policy candidates to the operator-configured local Ollama server when inference is used.
 
 Planned progression:
 
 1. Implemented in this candidate: synthetic order/customer domain with demo login, tenant and order ownership checks, and read-only MCP. Real integration results are revision-specific.
-2. Add an authenticated n8n escalation workflow with durable ticket creation, transactional outbox, idempotent external connector and reconciliation. Keep the existing incident workflow separate.
+2. Implemented in this candidate: separate authenticated n8n escalation workflow, local transactional outbox, PostgreSQL idempotent synthetic inbox and lease-based replay reconciliation. Actual external CRM and human notifications remain planned.
 3. Add PostgreSQL session/event persistence, distributed rate limiting and bounded asynchronous workers; validate concurrency, restart recovery and cross-tenant isolation.
 4. Add a curated evaluation set, injection/abuse drills, real browser acceptance, telemetry and measured load evidence. Expand to sales/document workflows only after customer support passes its release gates.
 

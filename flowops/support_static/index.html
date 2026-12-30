@@ -33,6 +33,12 @@
       <button type="button" id="track-demo" data-question="" hidden>Track my demo order</button>
     </div>
     <form id="chat-form"><label for="question">Your question</label><div class="input-row"><input id="question" maxlength="1000" required placeholder="Ask about a shop policy..." autocomplete="off"><button id="send" type="submit">Send</button></div></form>
+    <section id="ticket-actions" hidden aria-label="Request human support">
+      <label for="ticket-category">Need a human? Choose a synthetic support category.</label>
+      <div class="input-row"><select id="ticket-category"><option value="general">General support</option><option value="delivery">Delivery issue</option><option value="returns">Returns issue</option><option value="warranty">Warranty issue</option></select><button id="open-ticket" type="button">Open ticket</button></div>
+      <p id="ticket-info" class="status" role="status"></p>
+      <button id="ticket-status" class="secondary" type="button" hidden>Check ticket status</button>
+    </section>
     <p id="error" role="alert" class="error"></p>
     <details><summary>Local engineering metrics</summary><pre id="metrics">No metrics yet.</pre></details>
   </section>

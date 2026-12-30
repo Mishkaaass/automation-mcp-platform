@@ -62,6 +62,31 @@ class Store:
                 event TEXT NOT NULL, actor TEXT NOT NULL, at TEXT NOT NULL,
                 PRIMARY KEY(incident_id, seq))''')
 
+            self.query(c, """CREATE TABLE IF NOT EXISTS support_inbox (
+                id TEXT PRIMARY KEY, account TEXT NOT NULL, category TEXT NOT NULL,
+                queue TEXT NOT NULL, created TEXT NOT NULL)""")
+
+    def receive_support(self, event):
+        from .support_tickets import payload, receipt
+        event = payload(event["id"], event["account"], event["category"])
+        expected = receipt(event)
+        with self.transaction() as c:
+            self.query(c, """INSERT INTO support_inbox (id,account,category,queue,created)
+                VALUES (?,?,?,?,?) ON CONFLICT(id) DO NOTHING""",
+                       (event["id"], event["account"], event["category"], expected["queue"], self.now()))
+            row = self.query(c, "SELECT id,account,category,queue FROM support_inbox WHERE id=?",
+                             (event["id"],)).fetchone()
+            actual = dict(row) | {"state": "received"}
+            if actual != expected:
+                raise Conflict("Ticket ID belongs to another event")
+            return actual
+
+    def read_support(self, ticket_id):
+        with self.transaction() as c:
+            row = self.query(c, "SELECT id,account,category,queue FROM support_inbox WHERE id=?",
+                             (ticket_id,)).fetchone()
+            return dict(row) | {"state": "received"} if row is not None else None
+
     @staticmethod
     def now():
         return datetime.now(timezone.utc).isoformat()
