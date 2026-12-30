@@ -66,6 +66,9 @@ class Store:
                 id TEXT PRIMARY KEY, account TEXT NOT NULL, category TEXT NOT NULL,
                 queue TEXT NOT NULL, created TEXT NOT NULL)""")
 
+            from .business import BusinessInbox
+            BusinessInbox(self).initialize(c)
+
     def receive_support(self, event):
         from .support_tickets import payload, receipt
         event = payload(event["id"], event["account"], event["category"])

@@ -13,6 +13,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from .store import Store, Conflict, Missing, configured_store
 from .support_tickets import TICKET_RE, scoped_key
+from .business import BusinessEvent, BusinessDecision, BusinessInbox, business_key
 
 STATIC = Path(__file__).parent / 'static'
 KEY_PATTERN = r'^[A-Za-z0-9_-]{16,80}$'
@@ -182,6 +183,39 @@ def create_app(store: Store, tokens: dict[str,str]):
         if row is None:
             raise HTTPException(404, 'Ticket not found')
         return row
+
+    business = BusinessInbox(store)
+
+    @app.get('/business')
+    def business_page():
+        return FileResponse(STATIC/'business.html')
+
+    @app.get('/business.css')
+    def business_css():
+        return FileResponse(STATIC/'business.css',media_type='text/css')
+
+    @app.get('/business.js')
+    def business_js():
+        return FileResponse(STATIC/'business.js',media_type='application/javascript')
+
+    @app.post('/api/business/intake')
+    def business_intake(body: BusinessEvent, request: Request):
+        expected = 'Bearer ' + business_key(tokens['n8n'], 'receiver')
+        if not hmac.compare_digest(request.headers.get('authorization','').encode(),expected.encode()):
+            raise HTTPException(401,'Business workflow authentication required')
+        return business.ingest(body,'business_n8n')
+
+    @app.get('/api/business/records')
+    def business_records(request: Request):
+        actor(request, {'operator'})
+        return business.list()
+
+    @app.post('/api/business/records/{key}/decision')
+    def business_decision(key: str, body: BusinessDecision, request: Request):
+        actor(request, {'operator'})
+        if not re.fullmatch(r'[a-f0-9]{32}',key):
+            raise HTTPException(404,'Business record not found')
+        return business.decide(key,body.action)
 
     return app
 
